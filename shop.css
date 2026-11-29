@@ -12,7 +12,6 @@ body {
   margin: 0 auto;
 }
 h1 { font-size: 14px; font-weight: 400; letter-spacing: 0.2em; color: #eee; margin: 0 0 4px; }
-.sub { color: #666; margin: 0 0 20px; }
 
 button {
   background: transparent; border: 1px solid #444; color: #ccc; font: inherit;
@@ -35,7 +34,6 @@ button.on { background: #ddd; color: #050505; border-color: #ddd; }
 .note p { margin: 0; color: #777; max-width: 60ch; }
 [hidden] { display: none !important; }
 
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 
 /* ---- the cart: a window docked right, over a light dim ---- */
 #cart-wrap { position: fixed; inset: 0; z-index: 30; background: rgba(5,5,5,.55); }
