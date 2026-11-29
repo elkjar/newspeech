@@ -16,4 +16,4 @@ as much of the ruined edition as will fit.
 
 Since this EP is 17 minutes or so - theres some debris after the dub. Enjoy whatever weird 80s shit this is taped over.
 
-with a J-card and fold-out insert.
+*This first run has a typo that'll be fixed on the next one, but reprinting seemed wasteful. Sorry kids, stay in school!*
