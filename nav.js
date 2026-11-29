@@ -20,7 +20,9 @@
   // the page this location highlights: any post under news/ counts as news
   // (matching by filename alone would light "texture" on /news/texture.html).
   const IN_NEWS = /\/news\/[^/]+$/.test(location.pathname);
-  const PAGE = IN_NEWS ? "news.html" : location.pathname.split("/").pop();
+  // same for the product pages under shop/ — they light "shop"
+  const IN_SHOP = /\/shop\/[^/]+$/.test(location.pathname);
+  const PAGE = IN_NEWS ? "news.html" : IN_SHOP ? "shop.html" : location.pathname.split("/").pop();
   const here = (page) => PAGE === page ? " class=\"current\"" : "";
 
   // pages in subdirectories (news/<slug>.html) load this as ../nav.js —
@@ -73,6 +75,7 @@
     `<a href="${ROOT}video.html"${here("video.html")} data-ns-link>video</a>` +
     `<a href="${ROOT}news.html"${here("news.html")} data-ns-link>news</a>` +
     `<a href="${ROOT}about.html"${here("about.html")} data-ns-link>about</a>` +
+    `<a href="${ROOT}shop.html"${here("shop.html")} data-ns-link>shop</a>` +
     `<button id="ns-menu-btn" type="button"${IN_TOOLS ? " class=\"current\"" : ""} aria-expanded="false" aria-controls="ns-mega">` +
     `<span data-ns-link>tools</span><span class="ns-chev">${ICON_CHEV}</span></button>` +
     `<span class="ns-socials">` +
@@ -414,6 +417,7 @@
     `<a class="ov-link${cur("video.html")}" href="${ROOT}video.html">video</a>` +
     `<a class="ov-link${cur("news.html")}" href="${ROOT}news.html">news</a>` +
     `<a class="ov-link${cur("about.html")}" href="${ROOT}about.html">about</a>` +
+    `<a class="ov-link${cur("shop.html")}" href="${ROOT}shop.html">shop</a>` +
     `<button class="ov-link ov-more${IN_TOOLS ? " current" : ""}" type="button" aria-expanded="false">tools${ICON_CHEV}</button>` +
     `</div>` +
     `<div class="ov-icons">` +
