@@ -12,8 +12,8 @@ This music already exists (for free!) in the digital world so let's just be hone
 
 as much of the ruined edition as will fit.
 
-## after the music
+## after the tape
 
-each tape was something else first. when the music ends it keeps playing whatever was on it before, so every copy finishes differently.
+Since this EP is 17 minutes or so - theres some debris after the dub. Enjoy whatever weird 80s shit this is taped over.
 
 with a J-card and fold-out insert.
