@@ -41,11 +41,7 @@
       "soldOut": false,
       "draft": false,
       "units": 1,
-      "images": ["assets/shop/dead-ocean-tape/1.jpg", "assets/shop/dead-ocean-tape/2.jpg", "assets/shop/dead-ocean-tape/3.jpg", "assets/shop/dead-ocean-tape/4.jpg", "assets/shop/dead-ocean-tape/5.jpg", "assets/shop/dead-ocean-tape/6.jpg", "assets/shop/dead-ocean-tape/7.jpg"],
-      "link": {
-        "label": "listen to the EP",
-        "href": "dead-ocean.html"
-      }
+      "images": ["assets/shop/dead-ocean-tape/1.jpg", "assets/shop/dead-ocean-tape/2.jpg", "assets/shop/dead-ocean-tape/3.jpg", "assets/shop/dead-ocean-tape/4.jpg", "assets/shop/dead-ocean-tape/5.jpg", "assets/shop/dead-ocean-tape/6.jpg", "assets/shop/dead-ocean-tape/7.jpg"]
     }
   ]
 }
