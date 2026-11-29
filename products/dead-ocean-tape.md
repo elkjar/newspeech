@@ -1,4 +1,6 @@
-dubbed in real time, one copy at a time, onto cassettes from thrift stores.
+There is enough waste in the world and the idea of printing a physical copy of this music onto brand new materials seemed to be against the concept of the project in general. The solution is upcycling thrifted cassettes. Does this create an incredibly high quality dub? It does not. Does it allow for consistent packaging? It does not. Does it look as good as a brand new production? Also does not - BUT thats ok!
+
+This music already exists (for free!) in the digital world so let's just be honest and say it out loud, these are tokens of support and a sign of philosophic agreement. If you want to hear this pristine music (ha!) its available [here](/dead-ocean.html). Otherwise this is a great way to support independent art.
 
 ## side a — dead ocean
 
@@ -8,7 +10,7 @@ dubbed in real time, one copy at a time, onto cassettes from thrift stores.
 
 ## side b — dead ocean <ruined>
 
-the ruined edition: the same record through the ruin.
+as much of the ruined edition as will fit.
 
 ## after the music
 
