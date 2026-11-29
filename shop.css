@@ -36,8 +36,6 @@ button.on { background: #ddd; color: #050505; border-color: #ddd; }
 [hidden] { display: none !important; }
 
 .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-#cart-open { font-variant-numeric: tabular-nums; }
-#cart-open.has { border-color: #ddd; color: #fff; }
 
 /* ---- the cart: a window docked right, over a light dim ---- */
 #cart-wrap { position: fixed; inset: 0; z-index: 30; background: rgba(5,5,5,.55); }

@@ -20,7 +20,9 @@
   // the page this location highlights: any post under news/ counts as news
   // (matching by filename alone would light "texture" on /news/texture.html).
   const IN_NEWS = /\/news\/[^/]+$/.test(location.pathname);
-  const PAGE = IN_NEWS ? "news.html" : location.pathname.split("/").pop();
+  // same for the product pages under shop/ — they light "shop"
+  const IN_SHOP = /\/shop\/[^/]+$/.test(location.pathname);
+  const PAGE = IN_NEWS ? "news.html" : IN_SHOP ? "shop.html" : location.pathname.split("/").pop();
   const here = (page) => PAGE === page ? " class=\"current\"" : "";
 
   // pages in subdirectories (news/<slug>.html) load this as ../nav.js —
@@ -73,14 +75,10 @@
     `<a href="${ROOT}video.html"${here("video.html")} data-ns-link>video</a>` +
     `<a href="${ROOT}news.html"${here("news.html")} data-ns-link>news</a>` +
     `<a href="${ROOT}about.html"${here("about.html")} data-ns-link>about</a>` +
+    `<a href="${ROOT}shop.html"${here("shop.html")} data-ns-link>shop</a>` +
     `<button id="ns-menu-btn" type="button"${IN_TOOLS ? " class=\"current\"" : ""} aria-expanded="false" aria-controls="ns-mega">` +
     `<span data-ns-link>tools</span><span class="ns-chev">${ICON_CHEV}</span></button>` +
-    `<span class="ns-socials">` +
-    `<a class="ns-icon" href="https://newspeech.bandcamp.com" target="_blank" rel="noopener noreferrer" aria-label="bandcamp">${ICON_BC}</a>` +
-    `<a class="ns-icon" href="https://www.instagram.com/newspeechsound" target="_blank" rel="noopener noreferrer" aria-label="instagram">${ICON_IG}</a>` +
-    `<a class="ns-icon" href="https://www.youtube.com/@newspeechsound" target="_blank" rel="noopener noreferrer" aria-label="youtube">${ICON_YT}</a>` +
-    `<a class="ns-icon" href="https://discord.gg/GgGSXK3WT" target="_blank" rel="noopener noreferrer" aria-label="discord">${ICON_DC}</a>` +
-    `</span>`;
+    "";
 
   // burger breakpoint: the ~380px wordmark + the links + socials wrap below this
   const BREAK = 1100;
@@ -140,8 +138,19 @@
     align-items: center;
     gap: 28px;
   }
-  /* socials sit as one cluster — half the page-link gap */
-  .ns-socials { display: flex; align-items: center; gap: 14px; }
+  /* the right end of the bar: page links, the bag, the burger (phones) */
+  #ns-end { display: flex; align-items: center; gap: 28px; }
+  /* the shop bag: an icon with a count badge once the cart has anything */
+  #ns-bag { position: relative; color: #fff; display: inline-flex; }
+  #ns-bag svg { width: 19px; height: 19px; }
+  #ns-bag.has { opacity: 1; }
+  #ns-bag-n {
+    position: absolute; top: -6px; right: -9px;
+    min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+    background: #fff; color: #050505; font-size: 10px; line-height: 15px; letter-spacing: 0;
+    text-align: center; font-variant-numeric: tabular-nums;
+  }
+  #ns-bag-n[hidden] { display: none; }
   .ns-icon { opacity: 0.5; transition: opacity 120ms ease; }
   .ns-icon:hover { opacity: 1; }
   .ns-icon svg { width: 17px; height: 17px; display: block; }
@@ -374,6 +383,7 @@
     #ns-pages { display: none; }
     #ns-mega { display: none !important; }
     #ns-burger { display: inline-flex; }
+    #ns-end { gap: 18px; }
   }`;
 
   const style = document.createElement("style");
@@ -385,12 +395,14 @@
 
   const root = document.createElement("div");
   root.id = "ns-top";
+  const ICON_BAG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 8h15l-1.2 12.5H5.7Z"/><path d="M8.8 8V6.6a3.2 3.2 0 0 1 6.4 0V8"/></svg>`;
   const ICON_BURGER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6.5h18M3 12h18M3 17.5h18"/></svg>`;
   root.innerHTML =
     `<nav id="ns-links">` +
     `<a id="ns-stage" href="${ROOT}index.html" aria-label="newspeech"><img src="${ROOT}assets/ns-text.svg" alt="" draggable="false"></a>` +
-    `<div id="ns-pages">${PAGES}</div>` +
-    `<button id="ns-burger" aria-label="menu" aria-expanded="false">${ICON_BURGER}</button></nav>` +
+    `<div id="ns-end"><div id="ns-pages">${PAGES}</div>` +
+    `<a id="ns-bag" class="ns-icon" href="${ROOT}shop.html?cart" aria-label="cart">${ICON_BAG}<span id="ns-bag-n" hidden></span></a>` +
+    `<button id="ns-burger" aria-label="menu" aria-expanded="false">${ICON_BURGER}</button></div></nav>` +
     `<div id="ns-mega"><div class="mg-inner">` +
     MENU.map((g, c) =>
       `<div class="mg-col${g.wide ? " wide" : ""}"><a class="mg-head" href="${g.href}" style="--d:${60 + c * 40}ms">${g.name} →</a><div class="mg-list">` +
@@ -398,6 +410,31 @@
       `</div></div>`).join("") +
     `</div></div>`;
   document.body.insertBefore(root, document.body.firstChild);
+
+  // ---- the bag: count from the cart in localStorage (newspeech.cart, kept by
+  // shop.js). shop pages open the cart window in place; elsewhere it links to
+  // shop.html?cart, which opens it there. shop.js sends "newspeech:cart" on
+  // every change; "storage" catches other tabs.
+  const bag = document.getElementById("ns-bag");
+  const bagN = document.getElementById("ns-bag-n");
+  function setBag(n) {
+    bagN.hidden = !n;
+    bagN.textContent = n > 99 ? "99+" : String(n);
+    bag.classList.toggle("has", n > 0);
+    bag.setAttribute("aria-label", n ? `cart, ${n} item${n === 1 ? "" : "s"}` : "cart");
+  }
+  function storedCount() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("newspeech.cart") || "[]");
+      return Array.isArray(raw) ? raw.reduce((n, l) => n + (Number(l && l.qty) || 0), 0) : 0;
+    } catch (_) { return 0; }
+  }
+  setBag(storedCount());
+  window.addEventListener("newspeech:cart", (e) => setBag(e.detail.count));
+  window.addEventListener("storage", (e) => { if (e.key === "newspeech.cart") setBag(storedCount()); });
+  bag.addEventListener("click", (e) => {
+    if (window.NewspeechShop) { e.preventDefault(); window.NewspeechShop.openCart(); }
+  });
 
   // ---- mobile takeover: links centered, socials at the bottom ----
   // plain links (no data-ns-link): the scramble treatment locks char widths
@@ -414,6 +451,7 @@
     `<a class="ov-link${cur("video.html")}" href="${ROOT}video.html">video</a>` +
     `<a class="ov-link${cur("news.html")}" href="${ROOT}news.html">news</a>` +
     `<a class="ov-link${cur("about.html")}" href="${ROOT}about.html">about</a>` +
+    `<a class="ov-link${cur("shop.html")}" href="${ROOT}shop.html">shop</a>` +
     `<button class="ov-link ov-more${IN_TOOLS ? " current" : ""}" type="button" aria-expanded="false">tools${ICON_CHEV}</button>` +
     `</div>` +
     `<div class="ov-icons">` +

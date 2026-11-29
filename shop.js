@@ -2,8 +2,9 @@
 // generated product pages (shop/<id>.html, tools/build-shop.mjs).
 //
 // loads shop.json, keeps the cart in this browser's localStorage
-// (newspeech.cart), injects the cart window, and wires #cart-open if the page
-// has one. checkout → POST /api/checkout → Stripe's hosted page → back to
+// (newspeech.cart) and injects the cart window. the nav's bag (nav.js) opens
+// it and shows the count — every change sends "newspeech:cart" {count}; a
+// visit to shop.html?cart opens it on arrival. checkout → POST /api/checkout → Stripe's hosted page → back to
 // shop.html?order=<session id>. prices + shipping live in shop.json and the
 // function prices from it — every total here is display only.
 //
@@ -105,17 +106,11 @@
   $("cart-close").addEventListener("click", closeCart);
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeCart(); });
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !wrap.hidden) closeCart(); });
-  const openBtn = $("cart-open");
-  if (openBtn) openBtn.addEventListener("click", openCart);
 
   function renderCart() {
     if (!cat) return;
     const n = count();
-    if (openBtn) {
-      openBtn.hidden = !n && wrap.hidden;
-      openBtn.textContent = "CART " + n;
-      openBtn.classList.toggle("has", n > 0);
-    }
+    window.dispatchEvent(new CustomEvent("newspeech:cart", { detail: { count: n } }));
     if (wrap.hidden) return;
 
     const box = $("cart-lines");
@@ -200,6 +195,12 @@
       byId = new Map(list.map((p) => [p.id, p]));
       loadCart();
       saveCart();
+      // shop.html?cart (the nav's bag from a non-shop page): open on arrival
+      if (q.has("cart")) {
+        wrap.hidden = false;
+        q.delete("cart");
+        history.replaceState(null, "", location.pathname + (q.size ? "?" + q : "") + location.hash);
+      }
       renderCart();
       return { cat, list, byId };
     });

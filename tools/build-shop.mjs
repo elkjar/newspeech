@@ -166,7 +166,6 @@ ${p.draft ? '<meta name="robots" content="noindex, nofollow">\n' : ""}<title>${e
 
 <div class="crumb">
   <a href="../shop.html" id="back">← // SHOP</a>
-  <button id="cart-open" hidden>CART 0</button>
 </div>
 
 <main class="pdp" data-id="${attr(p.id)}">
