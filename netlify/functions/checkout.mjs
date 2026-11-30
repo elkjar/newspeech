@@ -66,6 +66,12 @@ export default async (req) => {
   // metadata values cap at 500 chars; the webhook reads `product` (first
   // line), `items` is for eyeballing orders in the dashboard
   const summary = list.map((l) => `${l.product.id}${l.option ? ":" + l.option : ""}×${l.qty}`).join(",").slice(0, 500);
+  // what was bought, in words — the payment's description, so the dashboard's
+  // payments list (and each payment) says it: "DEAD OCEAN EP — cassette edition ×2"
+  const description = list
+    .map((l) => `${l.product.name}${l.option ? " — " + l.option : ""} ×${l.qty}`)
+    .join(", ")
+    .slice(0, 1000);
 
   const session = {
     mode: "payment",
@@ -107,6 +113,11 @@ export default async (req) => {
       font_family: "inconsolata",
     },
     metadata: { product: list[0].product.id, items: summary },
+    // the order on the payment itself, where the dashboard lists it
+    payment_intent_data: {
+      description,
+      metadata: { items: summary, region: String(fields.region) },
+    },
     success_url: `${base}/shop.html?order={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/shop.html`,
   };
