@@ -120,6 +120,12 @@
      contrast (they rest at 0.5 over the solid bar). */
   #ns-top.ns-glass #ns-links a[data-ns-link],
   #ns-top.ns-glass .ns-icon { opacity: 1; }
+  /* a menu open, the bar goes solid, glass or not: the tools panel (desktop)
+     hangs solid black under it, and the phone menu's black meets the strip
+     Safari tints from the fixed bar — a see-through bar over the video breaks
+     both at the top. */
+  #ns-top.ns-menu-open, #ns-top.ns-glass.ns-menu-open,
+  #ns-top.ns-mega-open, #ns-top.ns-glass.ns-mega-open { background: #050505; transition: none; }
   #ns-top { transition: transform 0.28s ease, background 0.28s ease, border-color 0.28s ease; }
   #ns-links {
     display: flex;
@@ -490,6 +496,7 @@
   function setMenuOpen(open) {
     if (!open) setSub(false);
     overlay.classList.toggle("open", open);
+    root.classList.toggle("ns-menu-open", open);
     burger.setAttribute("aria-expanded", String(open));
     // lock page scroll behind the takeover (scroll-snap lives on <html>)
     document.documentElement.style.overflow = open ? "hidden" : "";
@@ -513,6 +520,7 @@
     clearTimeout(menuTimer);
     const was = mega.classList.contains("open");
     mega.classList.toggle("open", open);
+    root.classList.toggle("ns-mega-open", open);
     menuBtn.setAttribute("aria-expanded", String(open));
     if (open && !was) scrambleIn(mega.querySelectorAll(".mg-item b"));
   }
