@@ -120,10 +120,12 @@
      contrast (they rest at 0.5 over the solid bar). */
   #ns-top.ns-glass #ns-links a[data-ns-link],
   #ns-top.ns-glass .ns-icon { opacity: 1; }
-  /* the phone menu open: the bar goes solid under it, glass or not — Safari
-     tints the strip above the page from the fixed bar, so a see-through bar
-     leaves the video showing over the menu's black at the very top. */
-  #ns-top.ns-menu-open, #ns-top.ns-glass.ns-menu-open { background: #050505; transition: none; }
+  /* a menu open, the bar goes solid, glass or not: the tools panel (desktop)
+     hangs solid black under it, and the phone menu's black meets the strip
+     Safari tints from the fixed bar — a see-through bar over the video breaks
+     both at the top. */
+  #ns-top.ns-menu-open, #ns-top.ns-glass.ns-menu-open,
+  #ns-top.ns-mega-open, #ns-top.ns-glass.ns-mega-open { background: #050505; transition: none; }
   #ns-top { transition: transform 0.28s ease, background 0.28s ease, border-color 0.28s ease; }
   #ns-links {
     display: flex;
@@ -518,6 +520,7 @@
     clearTimeout(menuTimer);
     const was = mega.classList.contains("open");
     mega.classList.toggle("open", open);
+    root.classList.toggle("ns-mega-open", open);
     menuBtn.setAttribute("aria-expanded", String(open));
     if (open && !was) scrambleIn(mega.querySelectorAll(".mg-item b"));
   }
