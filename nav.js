@@ -120,6 +120,10 @@
      contrast (they rest at 0.5 over the solid bar). */
   #ns-top.ns-glass #ns-links a[data-ns-link],
   #ns-top.ns-glass .ns-icon { opacity: 1; }
+  /* the phone menu open: the bar goes solid under it, glass or not — Safari
+     tints the strip above the page from the fixed bar, so a see-through bar
+     leaves the video showing over the menu's black at the very top. */
+  #ns-top.ns-menu-open, #ns-top.ns-glass.ns-menu-open { background: #050505; transition: none; }
   #ns-top { transition: transform 0.28s ease, background 0.28s ease, border-color 0.28s ease; }
   #ns-links {
     display: flex;
@@ -490,6 +494,7 @@
   function setMenuOpen(open) {
     if (!open) setSub(false);
     overlay.classList.toggle("open", open);
+    root.classList.toggle("ns-menu-open", open);
     burger.setAttribute("aria-expanded", String(open));
     // lock page scroll behind the takeover (scroll-snap lives on <html>)
     document.documentElement.style.overflow = open ? "hidden" : "";
