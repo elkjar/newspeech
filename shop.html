@@ -140,7 +140,8 @@
 
     let flash = 0;
     btn.addEventListener("click", () => {
-      msg.textContent = "added — " + S.add(p.id, option) + " in the cart";
+      const n = S.add(p.id, option);
+      msg.textContent = n == null ? (p.left === 1 ? "the last one's in your cart" : `the last ${p.left} are in your cart`) : "added — " + n + " in the cart";
       clearTimeout(flash);
       flash = setTimeout(() => { msg.textContent = ""; }, 2400);
     });
@@ -148,7 +149,9 @@
     const row = el("div", "buyrow");
     const more = el("a", "details", "details →");
     more.href = S.url(p);
-    row.append(btn, msg, more);
+    row.appendChild(btn);
+    if (S.low(p)) row.appendChild(el("span", "left", S.low(p) + " left"));
+    row.append(msg, more);
     body.appendChild(row);
     item.appendChild(body);
     refresh();

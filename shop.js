@@ -10,6 +10,11 @@
 //
 // drafts render off the production host (previews, local) or with ?drafts.
 //
+// counted products (shop.json `stock`) read what's left from /api/stock
+// (netlify/lib/stock.mjs; shop.json's number when the function isn't there):
+// p.left. at 0 the product is sold out; LOW or fewer shows "n left" in red
+// (low(p)), and the cart can't hold more than what's left.
+//
 // usage: <link rel="stylesheet" href="shop.css"> + <script src="shop.js">
 // (../ from shop/), then NewspeechShop.ready.then(({ cat, list, byId }) => …)
 // and NewspeechShop.add(id, option) from the page's own buttons.
@@ -25,6 +30,7 @@
   const CART_KEY = "newspeech.cart";
   const REGION_KEY = "newspeech.cartRegion";
   const MAX_QTY = 10; // matches netlify/functions/checkout.mjs
+  const LOW = 3; // "n left" shows at this many or fewer
 
   const $ = (id) => document.getElementById(id);
   const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -32,8 +38,15 @@
   const money = (c) => "$" + (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
+  const counted = (p) => Number.isInteger(p.left);
+  // the most of p one cart can hold
+  const cap = (p) => (counted(p) ? Math.max(0, Math.min(MAX_QTY, p.left)) : MAX_QTY);
+  // "n left" — only for the last LOW
+  const low = (p) => (counted(p) && p.left > 0 && p.left <= LOW ? p.left : 0);
+
   function soldOut(p, opt) {
     if (p.soldOut === true) return true;
+    if (counted(p) && p.left <= 0) return true;
     return Array.isArray(p.soldOut) && opt ? p.soldOut.includes(opt) : false;
   }
   // `images` (a list) — or the older single `image`
@@ -65,7 +78,8 @@
       if (!p || !Number.isInteger(l.qty) || l.qty < 1) return false;
       const opts = p.options || [];
       return opts.length ? opts.includes(l.option) : !l.option;
-    }).map((l) => ({ id: l.id, option: l.option || "", qty: Math.min(MAX_QTY, l.qty) }));
+    }).map((l) => ({ id: l.id, option: l.option || "", qty: Math.min(cap(byId.get(l.id)), l.qty) }))
+      .filter((l) => l.qty > 0);
     if (!cat.shipping[region]) region = Object.keys(cat.shipping)[0];
   }
   function saveCart() { set(CART_KEY, JSON.stringify(cart)); }
@@ -73,7 +87,12 @@
 
   function add(id, option) {
     const l = cart.find((x) => x.id === id && x.option === (option || ""));
-    if (l) l.qty = Math.min(MAX_QTY, l.qty + 1);
+    const p = byId.get(id);
+    // every option of a product draws on its one count
+    const held = cart.filter((x) => x.id === id).reduce((n, x) => n + x.qty, 0);
+    // null = the cart already holds all that's left
+    if (!p || held >= cap(p)) return null;
+    if (l) l.qty += 1;
     else cart.push({ id, option: option || "", qty: 1 });
     bad = null;
     saveCart();
@@ -131,12 +150,14 @@
       const minus = el("button", null, "−"), plus = el("button", null, "+");
       const step = (d) => {
         const c = cart.find((y) => y.id === l.id && y.option === l.option);
-        c.qty = Math.max(1, Math.min(MAX_QTY, c.qty + d));
+        const held = cart.filter((y) => y.id === l.id).reduce((n, y) => n + y.qty, 0);
+        c.qty = Math.max(1, Math.min(c.qty + cap(l.p) - held, c.qty + d));
         saveCart(); renderCart();
       };
       minus.addEventListener("click", () => step(-1));
       plus.addEventListener("click", () => step(1));
-      minus.disabled = l.qty <= 1; plus.disabled = l.qty >= MAX_QTY;
+      minus.disabled = l.qty <= 1;
+      plus.disabled = cart.filter((y) => y.id === l.id).reduce((n, y) => n + y.qty, 0) >= cap(l.p);
       qty.append(minus, el("span", null, String(l.qty)), plus);
       row.appendChild(qty);
       if (isBad) row.appendChild(el("span", "why", bad.why));
@@ -175,7 +196,13 @@
       const r = await res.json().catch(() => ({}));
       if (res.ok && r.url) { location.href = r.url; return; }
       if (r.product) {
-        bad = { product: r.product, option: r.option, why: r.error === "sold out" ? "just sold out — remove it to check out" : "can't sell this one right now — remove it to check out" };
+        const why = r.error === "sold out" ? "just sold out — remove it to check out"
+          : r.left ? `only ${r.left} left — lower it to check out`
+          : "can't sell this one right now — remove it to check out";
+        bad = { product: r.product, option: r.option, why };
+        // the count moved under the page — take the fresh one
+        const p = byId.get(r.product);
+        if (p && counted(p)) p.left = r.error === "sold out" ? 0 : r.left || p.left;
         msg.textContent = "";
       } else {
         msg.textContent = r.error === "not configured" ? "checkout isn't wired up yet" : "transmission failed — try again";
@@ -187,10 +214,18 @@
   });
 
   // ---- boot --------------------------------------------------------------
-  const ready = fetch(ROOT + "shop.json", { cache: "no-store" })
-    .then((r) => r.json())
-    .then((c) => {
+  // what's left of the counted products — no function (local, file://) or
+  // a hiccup falls back to shop.json's number
+  const stock = fetch("/api/stock", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}));
+  const ready = Promise.all([fetch(ROOT + "shop.json", { cache: "no-store" }).then((r) => r.json()), stock])
+    .then(([c, left]) => {
       cat = c;
+      for (const p of cat.products) {
+        if (Number.isInteger(left[p.id])) p.left = left[p.id];
+        else if (Number.isInteger(p.stock)) p.left = p.stock;
+      }
       const list = cat.products.filter((p) => SHOW_DRAFTS || !p.draft);
       byId = new Map(list.map((p) => [p.id, p]));
       loadCart();
@@ -205,5 +240,5 @@
       return { cat, list, byId };
     });
 
-  window.NewspeechShop = { ready, add, count, openCart, money, soldOut, images, url, asset, SHOW_DRAFTS, PROD, ROOT };
+  window.NewspeechShop = { ready, add, count, openCart, money, soldOut, low, images, url, asset, SHOW_DRAFTS, PROD, ROOT };
 })();

@@ -5,9 +5,12 @@
 // Prices, names and shipping come from shop.json, never from the browser.
 // Answers { ok, url } → the page sends the visitor to Stripe's hosted
 // checkout; Stripe returns them to /shop.html?order=<session id>.
-// Errors name the offending line: { ok:false, error, product?, option? }.
+// Errors name the offending line: { ok:false, error, product?, option? };
+// a counted product (shop.json `stock`) asked for past what's left answers
+// "sold out" at 0, otherwise "only n left" with `left`.
 
 import { catalog, findProduct, isSoldOut, isTestKey, shippingFor, stripe } from "../lib/stripe.mjs";
+import { counted, stockOf } from "../lib/stock.mjs";
 
 export const config = { path: "/api/checkout" };
 
@@ -61,8 +64,23 @@ export default async (req) => {
     lines.set(k, { product, option, qty: Math.min(MAX_QTY, (prev ? prev.qty : 0) + qty) });
   }
 
-  const base = new URL(req.url).origin;
   const list = [...lines.values()];
+
+  // counted products: no more than what's left (every option of a product
+  // draws on its one count)
+  const want = new Map();
+  for (const l of list) if (counted(l.product)) want.set(l.product, (want.get(l.product) || 0) + l.qty);
+  for (const [product, qty] of want) {
+    let left;
+    try { left = await stockOf(product); } catch (e) {
+      console.error("checkout: stock:", e.message);
+      return json(503, { ok: false, error: "upstream" });
+    }
+    if (left <= 0) return json(409, { ok: false, error: "sold out", product: product.id });
+    if (qty > left) return json(409, { ok: false, error: `only ${left} left`, left, product: product.id });
+  }
+
+  const base = new URL(req.url).origin;
   // metadata values cap at 500 chars; the webhook reads `product` (first
   // line), `items` is for eyeballing orders in the dashboard
   const summary = list.map((l) => `${l.product.id}${l.option ? ":" + l.option : ""}×${l.qty}`).join(",").slice(0, 500);

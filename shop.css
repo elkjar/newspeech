@@ -75,3 +75,6 @@ button.on { background: #ddd; color: #050505; border-color: #ddd; }
 #checkout-msg { color: #999; min-height: 18px; }
 .line a.nm { text-decoration: none; }
 .line a.nm:hover { color: #fff; }
+
+/* the last few of a counted product (shop.js low()) */
+.buyrow .left { color: #ff3b30; letter-spacing: 0.1em; }
