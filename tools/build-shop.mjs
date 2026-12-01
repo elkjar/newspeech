@@ -95,7 +95,11 @@ const PAGE_CSS = `
   .copy { border-top: 1px solid #1c1c1c; padding-top: 14px; color: #999; line-height: 1.7; }
   .copy p { margin: 0 0 12px; }
   .copy h2, .copy h3 { font-size: 11px; font-weight: 400; letter-spacing: 0.25em; text-transform: uppercase; color: #ddd; margin: 18px 0 8px; }
-  .copy ul, .copy ol { padding-left: 18px; margin: 0 0 12px; }
+  /* markers sit on the text's left edge (outside markers hung past it);
+     wrapped lines indent under the item, not the marker */
+  .copy ul, .copy ol { padding-left: 0; margin: 0 0 12px; list-style-position: inside; }
+  .copy ol li { padding-left: 3ch; text-indent: -3ch; }
+  .copy ul li { padding-left: 2ch; text-indent: -2ch; }
   .copy a { color: #ddd; }
   .ship { color: #555; font-size: 11px; border-top: 1px solid #1c1c1c; padding-top: 12px; }
 
@@ -166,7 +170,6 @@ ${p.draft ? '<meta name="robots" content="noindex, nofollow">\n' : ""}<title>${e
 
 <div class="crumb">
   <a href="../shop.html" id="back">← // SHOP</a>
-  <button id="cart-open" hidden>CART 0</button>
 </div>
 
 <main class="pdp" data-id="${attr(p.id)}">

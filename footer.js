@@ -21,14 +21,14 @@
     ["tools", "tools.html", [
       ["texture", "texture.html"], ["slice", "slice.html"], ["decay", "decay.html"],
       ["drone", "drone.html"], ["glitch", "glitch.html"], ["stretch", "stretch.html"],
-      ["samples", "samples.html"], ["visuals", "visualizers.html"],
+      ["waves", "waves.html"], ["samples", "samples.html"], ["visuals", "visualizers.html"],
     ]],
     ["plugins", "plugins.html", [
       ["vibe", "plugins.html#vibe"], ["saturate", "plugins.html#saturate"],
       ["slice", "plugins.html#slice"], ["glitch", "plugins.html#glitch"],
     ]],
     ["site", null, [
-      ["news", "news.html"], ["about", "about.html"], ["sequence", "sequence.html"], ["rss", "feed.xml"],
+      ["video", "video.html"], ["news", "news.html"], ["about", "about.html"], ["shop", "shop.html"], ["sequence", "sequence.html"], ["rss", "feed.xml"],
     ]],
     ["follow", null, [
       ["bandcamp", "https://newspeech.bandcamp.com"],

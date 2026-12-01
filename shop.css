@@ -6,13 +6,15 @@
 html, body { margin: 0; padding: 0; background: #050505; color: #ccc; }
 body {
   font: 12px/1.5 "SF Mono", "Menlo", "Consolas", monospace;
-  /* clears the fixed site nav (nav.js maintains --ns-nav-h) */
-  padding: calc(24px + var(--ns-nav-h, 0px)) 20px 60px;
+  /* clears the fixed site nav (nav.js maintains --ns-nav-h); the same
+     64px above the content as below it (the footer's gap, footer.js) */
+  --ns-shop-gap: 64px;
+  --ns-foot-gap: var(--ns-shop-gap);
+  padding: calc(var(--ns-shop-gap) + var(--ns-nav-h, 0px)) 20px 60px;
   max-width: 1060px;
   margin: 0 auto;
 }
 h1 { font-size: 14px; font-weight: 400; letter-spacing: 0.2em; color: #eee; margin: 0 0 4px; }
-.sub { color: #666; margin: 0 0 20px; }
 
 button {
   background: transparent; border: 1px solid #444; color: #ccc; font: inherit;
@@ -35,9 +37,6 @@ button.on { background: #ddd; color: #050505; border-color: #ddd; }
 .note p { margin: 0; color: #777; max-width: 60ch; }
 [hidden] { display: none !important; }
 
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-#cart-open { font-variant-numeric: tabular-nums; }
-#cart-open.has { border-color: #ddd; color: #fff; }
 
 /* ---- the cart: a window docked right, over a light dim ---- */
 #cart-wrap { position: fixed; inset: 0; z-index: 30; background: rgba(5,5,5,.55); }
