@@ -187,7 +187,7 @@ ${p.draft ? '<meta name="robots" content="noindex, nofollow">\n' : ""}<title>${e
     <span class="price">${money(p.price)}</span>
     ${p.blurb ? `<p class="blurb">${esc(p.blurb)}</p>` : ""}
     ${opts.length ? `<div class="seg" id="opts"><span class="seglabel">${p.kind === "shirt" ? "size" : "option"}</span>${opts.map((o) => `<button data-o="${attr(o)}">${esc(o)}</button>`).join("")}</div>` : ""}
-    <div class="buyrow"><button class="buy" id="buy" disabled>ADD TO CART</button><span class="msg" id="msg"></span></div>
+    <div class="buyrow"><button class="buy" id="buy" disabled>ADD TO CART</button><span class="left" id="left" hidden></span><span class="msg" id="msg"></span></div>
     <p class="gone" id="gone" hidden>not on the shelf right now.</p>${p.link && p.link.href ? `
     <a class="related" href="${attr(rel(p.link.href))}">${esc(p.link.label || "more")} →</a>` : ""}${audio.length ? `
     <div class="tracks" id="tracks"><span class="lbl">listen</span>${audio.map((a, i) => `
@@ -275,10 +275,12 @@ ${c}
     });
     let flash = 0;
     buy.addEventListener("click", () => {
-      msg.textContent = "added — " + S.add(p.id, option) + " in the cart";
+      const n = S.add(p.id, option);
+      msg.textContent = n == null ? (p.left === 1 ? "the last one's in your cart" : \`the last \${p.left} are in your cart\`) : "added — " + n + " in the cart";
       clearTimeout(flash);
       flash = setTimeout(() => { msg.textContent = ""; }, 2400);
     });
+    if (S.low(p)) { $("left").textContent = S.low(p) + " left"; $("left").hidden = false; }
     refresh();
   }).catch(() => { $("buy").hidden = true; $("gone").hidden = false; });
 })();

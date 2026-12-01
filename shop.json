@@ -1,5 +1,5 @@
 {
-  "_readme": "the shop catalog — shop.html renders the shelf from it, tools/build-shop.mjs generates shop/<id>.html per product, and netlify/functions/checkout.mjs prices from it (the browser never sends a price). amounts are cents. shipping per order = region.first + region.additional × (total units − 1); units default to 1 (heavier things, e.g. vinyl, count more). per product: images (list; the first is the card + share image, paths under assets/shop/), photo 1 is the black-and-white cover (card, share image, first slide) and every photo after it shows in colour, audio: [{title, src}] preview clips, link: {label, href} a button to a related page (e.g. the EP's listening room), longer copy in products/<id>.md (markdown, tools/md.mjs) or a description string. draft products only render off the production host (or with ?drafts) and only sell against a Stripe TEST key. soldOut: true for the whole product, or a list of options.",
+  "_readme": "the shop catalog — shop.html renders the shelf from it, tools/build-shop.mjs generates shop/<id>.html per product, and netlify/functions/checkout.mjs prices from it (the browser never sends a price). amounts are cents. shipping per order = region.first + region.additional × (total units − 1); units default to 1 (heavier things, e.g. vinyl, count more). per product: images (list; the first is the card + share image, paths under assets/shop/), photo 1 is the black-and-white cover (card, share image, first slide) and every photo after it shows in colour, audio: [{title, src}] preview clips, link: {label, href} a button to a related page (e.g. the EP's listening room), longer copy in products/<id>.md (markdown, tools/md.mjs) or a description string. draft products only render off the production host (or with ?drafts) and only sell against a Stripe TEST key. soldOut: true for the whole product, or a list of options. stock: n counts the product down — n is the starting count; the live one lives in Netlify Blobs (store shop, key stock/<id>; netlify/lib/stock.mjs), each paid order lowers it, the last 3 show \"n left\" and 0 is sold out. after the first counted sale, change it with `netlify blobs:set shop stock/<id> <n>`, not here.",
   "currency": "usd",
   "shipping": {
     "us": {
@@ -39,6 +39,7 @@
       "blurb": "NS:001. The full DEAD OCEAN EP on side A, as much of the RUINED edition as will fit on side B. Real-time dubbed onto upcycled thrift-store-cassettes. edition of 20.",
       "options": [],
       "soldOut": false,
+      "stock": 3,
       "draft": false,
       "units": 1,
       "images": ["assets/shop/dead-ocean-tape/1.jpg", "assets/shop/dead-ocean-tape/2.jpg", "assets/shop/dead-ocean-tape/3.jpg", "assets/shop/dead-ocean-tape/4.jpg", "assets/shop/dead-ocean-tape/5.jpg", "assets/shop/dead-ocean-tape/6.jpg", "assets/shop/dead-ocean-tape/7.jpg"]
