@@ -25,11 +25,14 @@ import { SCALES } from './scale';
 
 const TAURI = isTauri();
 
-// Destinations for the clock stream, with the clock-IN port excluded so a relay
-// never feeds the master's own clock back to it. (In internal mode there's no
-// in-port, so this is just the configured out-ports.)
+// Destinations for the clock stream. Following, the clock-IN port is excluded so
+// a relay never feeds the master's own clock back to it. As master, every
+// out-port gets it: the clock-in port stays saved after switching to master, and
+// the Tracker is often both (it relays the rig's clock to Sequence, then follows
+// Sequence when the rig is off).
 function clockDestPorts(): string[] {
   const s = useSequencerStore.getState();
+  if (s.syncSource !== 'external') return s.midiClockOutPorts;
   const inPort = s.midiClockInPort;
   return s.midiClockOutPorts.filter((p) => p !== inPort);
 }
