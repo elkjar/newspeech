@@ -103,9 +103,10 @@ export function endArrangementPlayback(): void {
 
 export async function togglePlayback(): Promise<void> {
   const store = useSequencerStore.getState();
-  // Follow mode: the master's Start/Stop still drive the transport, and the
-  // local play/stop (and its hardware bindings) joins on the master's next bar
-  // or leaves at once (clockFollow.ts followPlayToggle).
+  // Follow mode: the master's Start/Stop drive the transport unless the
+  // clock row's start/stop toggle is off (tempo only), and the local play/stop
+  // (and its hardware bindings) joins on the master's next bar or leaves at
+  // once (clockFollow.ts followPlayToggle).
   if (store.syncSource === 'external') {
     followPlayToggle();
     return;

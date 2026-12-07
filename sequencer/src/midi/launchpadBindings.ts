@@ -20,6 +20,11 @@
 // (side[4..6] toggle per-device page modes — see the Page system below. Pitch
 //  nudge was removed; set pitch via keyboard mode instead.)
 //
+// TILT (MidiBar "tilt" toggle): the right pad — or the only pad — is turned 90°
+// left and played as an instrument instead of a step half: left rail = track
+// selectors, top = modes (PLAY / DRUM / MUTE / SET), grid = notes. See the tilt
+// page section below.
+//
 // Device assignment is by enumeration order (device 0 = left, 1 = right);
 // `swapped` flips that mapping (persisted) for when the units come up
 // reversed. With a single Launchpad connected, swap is ignored and the lone
@@ -210,8 +215,35 @@ const heldPads = new Set<number>();
 // palette / session launcher / keyboard while the other stays a normal step
 // half (user workflow). Indexed by physical device (0/1), NOT logical half.
 // ('drum' is reserved — planned next page, side[7].)
-type DeviceMode = 'step' | 'chord' | 'session' | 'keyboard' | 'drum';
+type DeviceMode = 'step' | 'chord' | 'session' | 'keyboard' | 'drum' | 'tilt';
 const deviceMode: DeviceMode[] = ['step', 'step'];
+
+// TILT: one pad turned 90° to the left and played as an instrument (see the
+// tilt page below). It's an orientation of a physical unit, not a side-rail
+// page toggle, so it lives outside deviceMode: with two pads the RIGHT logical
+// half is the tilted one (swap picks which physical unit that is); with one pad,
+// that pad. Persisted — the pad stays turned between sessions.
+const TILT_KEY = 'newspeech.launchpad.tilt';
+let tiltEnabled = loadTilt();
+const tiltListeners = new Set<() => void>();
+
+function loadTilt(): boolean {
+  try {
+    return localStorage.getItem(TILT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+/** Physical device showing the tilt page, or -1 when tilt is off / no pad. */
+function tiltDevice(): number {
+  const count = getConnectedCount();
+  if (!tiltEnabled || count === 0) return -1;
+  return count >= 2 ? deviceForHalf(1) : 0;
+}
+/** The page a physical device is showing right now (tilt overrides its mode). */
+function modeOf(device: number): DeviceMode {
+  return device === tiltDevice() ? 'tilt' : deviceMode[device];
+}
 // Drum page: per-channel (0..7, L→R) ratchet ladder selection baked into
 // recorded hits. 1 = single hit (default, no ladder lit); 2..8 = roll. GLOBAL
 // (a channel-authoring setting, shared if both pads show the drum page).
@@ -505,13 +537,21 @@ function sessionRow(
   return { scenes: song.scenes, activeScene: song.activeScene };
 }
 
-function buildSessionSurface(_device: number): Uint8Array {
-  const out = new Uint8Array(SURFACE_SIZE);
+// The 8×8 session levels, row-major (rows = songs, cols = scenes). Shared by the
+// session page and the tilt page's SET mode, which draws it rotated.
+function sessionLevels(): Uint8Array {
+  const out = new Uint8Array(64);
   const state = useSequencerStore.getState();
   const activeSong = state.performance.activeSong;
   for (let row = 0; row < 8; row++) {
     const info = sessionRow(state, row);
     if (!info) continue; // empty song slot → whole row off
+    if (!info.scenes.some(Boolean)) {
+      // A song built on banks / song mode has no scenes, but it still has to
+      // show up: its first cell stands for the song (any cell in the row fires it).
+      out[row * 8] = row === activeSong ? COL_SESS_LIVE : COL_SESS_RESUME;
+      continue;
+    }
     for (let col = 0; col < 8; col++) {
       if (!info.scenes[col]) continue; // empty scene slot → off
       if (row === activeSong && col === info.activeScene) out[row * 8 + col] = COL_SESS_LIVE;
@@ -519,6 +559,13 @@ function buildSessionSurface(_device: number): Uint8Array {
       else out[row * 8 + col] = COL_SESS_SCENE;
     }
   }
+  return out;
+}
+
+function buildSessionSurface(_device: number): Uint8Array {
+  const out = new Uint8Array(SURFACE_SIZE);
+  const state = useSequencerStore.getState();
+  out.set(sessionLevels(), 0);
   out[72 + 0] = state.playing ? COL_PLAY_PLAYING : COL_PLAY_STOPPED;
   out[72 + 1] = COL_PANIC;
   out[72 + 4] = COL_MODE_OFF; // chord available from the session page
@@ -530,18 +577,43 @@ function buildSessionSurface(_device: number): Uint8Array {
 // already painted by buildSessionSurface). pendingScene pulses within the
 // active song's row; pendingSong pulses the target song's resume cell.
 function applySessionPulses(device: number): void {
+  for (const idx of sessionPendingCells()) {
+    setPulse(device, { element: 'pad', index: idx }, COL_SESS_PENDING_PALETTE);
+  }
+}
+
+// Session cells (row*8 + col) that should pulse: a queued scene in the active
+// song's row, and a queued song's resume cell.
+function sessionPendingCells(): number[] {
   const state = useSequencerStore.getState();
+  const cells: number[] = [];
   const pScene = state.composition.pendingScene;
   if (pScene !== null && state.performance.activeSong !== null) {
-    const idx = state.performance.activeSong * 8 + pScene;
-    setPulse(device, { element: 'pad', index: idx }, COL_SESS_PENDING_PALETTE);
+    cells.push(state.performance.activeSong * 8 + pScene);
   }
   const pSong = state.performance.pendingSong;
   if (pSong !== null) {
     const song = state.performance.songs[pSong];
-    const col = song?.activeScene ?? 0;
-    setPulse(device, { element: 'pad', index: pSong * 8 + col }, COL_SESS_PENDING_PALETTE);
+    cells.push(pSong * 8 + (song?.activeScene ?? 0));
   }
+  return cells;
+}
+
+// Fire a session cell: a scene jump in the active song's row, a song swap in
+// any other row. Through the store's orchestrated helpers (stopped → immediate,
+// playing → queued to the bar).
+function fireSessionCell(row: number, col: number): void {
+  const store = useSequencerStore.getState();
+  if (row === store.performance.activeSong) {
+    if (!store.composition.scenes[col]) return; // empty scene slot
+    if (col === store.composition.activeScene) return; // already live
+    store.loadScene(col);
+    return;
+  }
+  // v1 lands on the song's own saved scene regardless of the column tapped.
+  // switchToSong flushes the outgoing song's .seq first.
+  if (!store.performance.songs[row]) return; // empty song slot
+  switchToSong(row);
 }
 
 // ---------- keyboard page ----------
@@ -664,7 +736,7 @@ function auditionCell(
 // surface, then let the page paint any transient overlay (pulses). Registry-
 // driven — adding a page needs no edit here.
 function repaintDevice(device: number): void {
-  const page = PAGES[deviceMode[device]];
+  const page = PAGES[modeOf(device)];
   bulkRedraw(device, page.buildSurface(device));
   page.applyOverlay?.(device);
 }
@@ -718,7 +790,7 @@ function applyPendingPulse(): void {
   const half: 0 | 1 = pending < 8 ? 0 : 1;
   if (half === 1) return; // right pad top row is track-select — no bank to pulse
   const device = deviceForHalf(half);
-  if (deviceMode[device] !== 'step') return; // chord/session own their top row
+  if (modeOf(device) !== 'step') return; // chord/session/tilt own their top row
   setTopPulse(device, pending % 8, COL_BANK_PENDING_PALETTE);
 }
 
@@ -735,7 +807,7 @@ function repaintCellAbs(row: number, absStep: number, onPlayhead: boolean): void
   const half: 0 | 1 = absStep < 8 ? 0 : 1;
   const col = absStep % 8;
   const device = deviceForHalf(half);
-  if (deviceMode[device] !== 'step') return; // chord/session pages own this device
+  if (modeOf(device) !== 'step') return; // chord/session/tilt pages own this device
   const track = visibleTracks(currentSection())[row];
   setPadColor(
     device,
@@ -769,7 +841,11 @@ function seedPlayhead(): void {
 // flags of preceding steps. Also folds in each row's silenced state (mute /
 // soloed-out) so song-mode row commits and manual mute toggles repaint the grid.
 function visibleSignature(): string {
-  const tracks = visibleTracks(currentSection());
+  return sectionSignature(currentSection());
+}
+
+function sectionSignature(section: TrackSection): string {
+  const tracks = visibleTracks(section);
   const anySolo = anySoloed();
   let s = '';
   for (let row = 0; row < 8; row++) {
@@ -841,12 +917,18 @@ const SIDE_PAGE_TOGGLE: Record<number, DeviceMode> = {
 // Event dispatcher. A page-toggle side button flips this device's mode; every
 // other event routes to the device's current page handler from the registry.
 function handleEvent(device: number, e: LaunchpadEvent): void {
+  // The tilted pad's right column is its mode row, so the side-rail page
+  // toggles don't apply to it.
+  if (modeOf(device) === 'tilt') {
+    handleTiltEvent(device, e);
+    return;
+  }
   const toggle = e.addr.element === 'side' ? SIDE_PAGE_TOGGLE[e.addr.index] : undefined;
   if (toggle) {
     if (e.pressed) setDeviceMode(device, toggle);
     return;
   }
-  PAGES[deviceMode[device]].handleEvent(device, e);
+  PAGES[modeOf(device)].handleEvent(device, e);
 }
 
 // Keyboard page: scale-quantized live play. Pad press → monitor the target
@@ -909,22 +991,8 @@ function handleSessionEvent(_device: number, e: LaunchpadEvent): void {
     return;
   }
   if (e.addr.element !== 'pad') return; // top row unused in v1
-  const row = Math.floor(e.addr.index / 8); // song slot
-  const col = e.addr.index % 8; // scene slot
-  const store = useSequencerStore.getState();
-  if (row === store.performance.activeSong) {
-    // Scene jump within the live composition. No-op on the live cell or empty
-    // scene slots; loadScene handles stopped→immediate / playing→pendingScene.
-    if (!store.composition.scenes[col]) return;
-    if (col === store.composition.activeScene) return;
-    store.loadScene(col);
-    return;
-  }
-  // Another song's row → swap songs (tail-out when playing). v1 lands on the
-  // song's own saved scene regardless of which column was tapped. Routed
-  // through the action helper so the outgoing song's .seq flushes first.
-  if (!store.performance.songs[row]) return; // empty song slot
-  switchToSong(row);
+  // Row = song slot, col = scene slot.
+  fireSessionCell(Math.floor(e.addr.index / 8), e.addr.index % 8);
 }
 
 // Chord page: pads audition the degree×voicing chord; play/panic stay live.
@@ -1204,7 +1272,7 @@ function handleDrumEvent(device: number, e: LaunchpadEvent): void {
   const r = ratchetForRow(row);
   drumRatchet[col] = drumRatchet[col] === r ? 1 : r;
   for (let d = 0; d < getConnectedCount(); d++) {
-    if (deviceMode[d] === 'drum') repaintDevice(d);
+    if (modeOf(d) === 'drum') repaintDevice(d);
   }
 }
 
@@ -1225,10 +1293,362 @@ function drumAttach(): () => void {
     if (next !== prev) {
       prev = next;
       for (let d = 0; d < getConnectedCount(); d++) {
-        if (deviceMode[d] === 'drum') repaintDevice(d);
+        if (modeOf(d) === 'drum') repaintDevice(d);
       }
     }
   });
+}
+
+// ---------- tilt page ----------
+// One Launchpad turned 90° to the LEFT and played as an instrument. Turned
+// that way, the physical top row becomes a rail down the LEFT edge and the
+// physical right column becomes a row along the TOP. Everything below is drawn
+// in that turned view ("tilt coordinates": row 0 = top, col 0 = left).
+//
+//   top row  (physical right column)  = modes:
+//     0 PLAY · 1 DRUM · 2 MUTE · 3 SET · 4–5 unused · 6 panic · 7 play/stop
+//   left rail (physical top row)      = track selectors, rail row k sits beside
+//     grid row k. Melodic tracks, except in DRUM (and MUTE on drums), where the
+//     rail shows the drum tracks. A press focuses that track — the same change
+//     as clicking its row in the app.
+//   grid:
+//     PLAY  the keyboard page's octave rows (bottom row = octave 1, in the scene
+//           key), velocity from the pad, playing the SELECTED track. Records
+//           only when that track is armed and the transport runs — never onto a
+//           hovered step, so a stray mouse can't rewrite a pattern mid-set.
+//     DRUM  row k = drum track k; any pad in the row hits it (velocity). Arms
+//           are left to the app.
+//     MUTE  row k = track k's steps 1–8 with its playhead; tap the row to
+//           mute/unmute. Shows the section of the last instrument mode; press
+//           MUTE again to flip between melodic and drum rows.
+//     SET   the set, laid out from the bottom-left: song 1 is the bottom-left
+//           pad and songs run left → right along the bottom row; a song's
+//           scenes (if it has any) stack upward in its column. Same fire rules
+//           as the session page.
+type TiltMode = 'play' | 'drum' | 'mute' | 'set';
+const TILT_MODES: TiltMode[] = ['play', 'drum', 'mute', 'set'];
+const TILT_PANIC = 6;
+const TILT_TRANSPORT = 7;
+const COL_TILT_DRUM_ROW = 16; // drum row at rest
+const COL_TILT_DRUM_ROW_SILENCED = 4; // drum row whose track is muted / soloed out
+let tiltMode: TiltMode = 'play';
+let tiltMuteSection: TrackSection = 'melodic';
+// The melodic track last picked on the rail, so visiting DRUM (where the rail
+// focuses drum tracks) doesn't lose what the keys were playing.
+let tiltPlayTrackId: string | null = null;
+// PLAY notes held down, keyed by tilt-grid index (row*8 + col).
+const tiltHeld = new Map<number, { trackId: string; noteId: number; overdub: RecordedOverdub | null }>();
+
+// Tilt grid (row, col) → physical pad index, and back. Turning the pad left
+// moves physical column c to tilt row 7-c, physical row r to tilt col r.
+function tiltToPhys(row: number, col: number): number {
+  return col * 8 + (7 - row);
+}
+function physToTilt(pad: number): { row: number; col: number } {
+  return { row: 7 - (pad % 8), col: Math.floor(pad / 8) };
+}
+// Rail row k is the physical top-row button 7-k; mode slot j is side button j.
+function railToTop(k: number): number {
+  return 7 - k;
+}
+
+function tiltSection(): TrackSection {
+  if (tiltMode === 'drum') return 'drum';
+  if (tiltMode === 'mute') return tiltMuteSection;
+  return 'melodic';
+}
+
+// PLAY target: the focused track if it's melodic, else the melodic track last
+// picked on the rail, else the first melodic track.
+function tiltPlayTarget(): Track | undefined {
+  const s = useSequencerStore.getState();
+  const melodic = (id: string | null) =>
+    id ? s.tracks.find((t) => t.id === id && t.section === 'melodic') : undefined;
+  return melodic(s.focusedTrackId) ?? melodic(tiltPlayTrackId) ?? visibleTracks('melodic')[0];
+}
+
+// MUTE has to read as on/off from across the room, so the two states are drawn
+// far apart. A live row is a lit bar: every step cell sits on a floor, with its
+// pattern and playhead bright on top. A muted (or soloed-out) row goes dark;
+// only a faint playhead dot walks it, so you can see it's still running.
+const COL_MUTE_LIVE_FLOOR = 16;
+const COL_MUTE_SILENT_PH = 8;
+const COL_MUTE_RAIL_LIVE = 100;
+const COL_MUTE_RAIL_SILENT = 10; // dim, not off: a muted track must not look like an empty slot
+
+function tiltMuteCell(
+  track: Track | undefined,
+  col: number,
+  onPlayhead: boolean,
+  silenced: boolean,
+): number {
+  if (!track || col >= track.length) return COL_OFF;
+  if (silenced) return onPlayhead ? COL_MUTE_SILENT_PH : COL_OFF;
+  return Math.max(COL_MUTE_LIVE_FLOOR, colorForCell(track, col, onPlayhead, false));
+}
+
+// In MUTE the rail beside each row is a mute readout: bright = sounding, dim = muted,
+// off = no track.
+function tiltMuteRailColor(track: Track | undefined, anySolo: boolean): number {
+  if (!track) return COL_OFF;
+  return isSilenced(track, anySolo) ? COL_MUTE_RAIL_SILENT : COL_MUTE_RAIL_LIVE;
+}
+
+// SET layout: session cell (song, scene) ↔ tilt grid. Song = column, scene 0 =
+// the bottom row, climbing upward.
+function setCellToTilt(song: number, scene: number): { row: number; col: number } {
+  return { row: 7 - scene, col: song };
+}
+
+function tiltDrumRowColor(track: Track | undefined, anySolo: boolean): number {
+  if (!track) return COL_OFF;
+  return isSilenced(track, anySolo) ? COL_TILT_DRUM_ROW_SILENCED : COL_TILT_DRUM_ROW;
+}
+
+function buildTiltSurface(_device: number): Uint8Array {
+  const out = new Uint8Array(SURFACE_SIZE);
+  const s = useSequencerStore.getState();
+  const anySolo = anySoloed();
+  const put = (row: number, col: number, level: number) => {
+    out[tiltToPhys(row, col)] = level;
+  };
+
+  // Mode row.
+  for (let j = 0; j < TILT_MODES.length; j++) {
+    out[72 + j] = TILT_MODES[j] === tiltMode ? COL_MODE_ON : COL_MODE_OFF;
+  }
+  out[72 + TILT_PANIC] = COL_PANIC;
+  out[72 + TILT_TRANSPORT] = s.playing ? COL_PLAY_PLAYING : COL_PLAY_STOPPED;
+
+  // Selector rail. In PLAY the lit selector is the track the keys play, even
+  // when focus sits on a drum track (the keys fall back to the first melodic).
+  const rail = visibleTracks(tiltSection());
+  const lit = tiltMode === 'play' ? (tiltPlayTarget()?.id ?? null) : s.focusedTrackId;
+  for (let k = 0; k < 8; k++) {
+    out[64 + railToTop(k)] =
+      tiltMode === 'mute'
+        ? tiltMuteRailColor(rail[k], anySolo)
+        : trackTopColor(rail[k], lit, isSilenced(rail[k], anySolo));
+  }
+
+  // Grid.
+  if (tiltMode === 'play') {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) put(row, col, kbBaseColor(row, col, s.scale));
+    }
+    for (const key of tiltHeld.keys()) put(Math.floor(key / 8), key % 8, COL_KB_HELD);
+  } else if (tiltMode === 'drum') {
+    for (let row = 0; row < 8; row++) {
+      const level = tiltDrumRowColor(rail[row], anySolo);
+      for (let col = 0; col < 8; col++) put(row, col, level);
+    }
+  } else if (tiltMode === 'mute') {
+    for (let row = 0; row < 8; row++) {
+      const track = rail[row];
+      const ph = computePlayheadAbsForTrack(track);
+      const silenced = isSilenced(track, anySolo);
+      for (let col = 0; col < 8; col++) put(row, col, tiltMuteCell(track, col, col === ph, silenced));
+    }
+  } else {
+    const levels = sessionLevels();
+    for (let i = 0; i < 64; i++) {
+      const { row, col } = setCellToTilt(Math.floor(i / 8), i % 8);
+      put(row, col, levels[i]);
+    }
+  }
+  return out;
+}
+
+// SET mode: pulse queued scenes/songs, rotated into tilt coordinates.
+function applyTiltOverlay(device: number): void {
+  if (tiltMode !== 'set') return;
+  for (const cell of sessionPendingCells()) {
+    const { row, col } = setCellToTilt(Math.floor(cell / 8), cell % 8);
+    const idx = tiltToPhys(row, col);
+    setPulse(device, { element: 'pad', index: idx }, COL_SESS_PENDING_PALETTE);
+  }
+}
+
+// Ramp down every PLAY note still held and close any recorded gate, so nothing
+// hangs when the mode changes, tilt is turned off, or the bindings detach.
+function releaseTiltNotes(): void {
+  const tracks = useSequencerStore.getState().tracks;
+  for (const held of tiltHeld.values()) {
+    const t = tracks.find((tr) => tr.id === held.trackId);
+    if (t) monitorRelease(t, held.noteId);
+    if (held.overdub) finalizeRecordedNote(held.overdub);
+  }
+  tiltHeld.clear();
+}
+
+// PLAY, DRUM and MUTE also switch the app's view (and the step pad) to the
+// section the tilted pad is working on: PLAY → melodic, DRUM → drum, MUTE → the
+// section its rows show. SET leaves the view alone. Applied on every press, so
+// pressing the current mode again pulls the view back if it was changed in the app.
+function setTiltMode(device: number, mode: TiltMode): void {
+  if (mode === tiltMode) {
+    // MUTE again flips its rows between the melodic and drum tracks.
+    if (mode === 'mute') {
+      tiltMuteSection = tiltMuteSection === 'melodic' ? 'drum' : 'melodic';
+      repaintDevice(device);
+    }
+  } else {
+    if (tiltMode === 'play') releaseTiltNotes();
+    tiltMode = mode;
+    if (mode === 'play') tiltMuteSection = 'melodic';
+    if (mode === 'drum') tiltMuteSection = 'drum';
+    repaintDevice(device);
+  }
+  if (mode !== 'set') {
+    const store = useSequencerStore.getState();
+    if (store.viewSection !== tiltSection()) store.setViewSection(tiltSection());
+  }
+}
+
+function handleTiltPlayPad(device: number, e: LaunchpadEvent, row: number, col: number): void {
+  const key = row * 8 + col;
+  const s = useSequencerStore.getState();
+  if (!e.pressed) {
+    const held = tiltHeld.get(key);
+    if (held) {
+      const t = s.tracks.find((tr) => tr.id === held.trackId);
+      if (t) monitorRelease(t, held.noteId);
+      if (held.overdub) finalizeRecordedNote(held.overdub);
+      tiltHeld.delete(key);
+    }
+    setPadColor(device, e.addr.index, kbBaseColor(row, col, s.scale));
+    return;
+  }
+  if (col > octaveDegrees(s.scale)) return; // dead key — outside the scale
+  const t = tiltPlayTarget();
+  if (!t || t.source.kind === 'empty') return;
+  const midi = kbMidi(row, col, s.rootNote, s.scale);
+  const noteId = nextKbNoteId++;
+  monitorNote(t, midi, Math.max(0.05, e.velocity / 127), noteId);
+  // Absolute octaves on the pad; the engine re-adds track.octave on playback.
+  // writeIndex null: record only when armed + playing, never onto a hover.
+  const overdub = writeRecordedNote(t, midi - t.octave * 12, e.velocity / 127, null);
+  tiltHeld.set(key, { trackId: t.id, noteId, overdub });
+  setPadColor(device, e.addr.index, COL_KB_HELD);
+}
+
+function handleTiltDrumPad(device: number, e: LaunchpadEvent, row: number): void {
+  const track = visibleTracks('drum')[row];
+  if (!track) return;
+  if (e.pressed) {
+    monitorDrum(track, Math.max(0.05, e.velocity / 127));
+    writeDrumHit(track, e.velocity / 127, 1); // no-ops unless armed + playing
+    setPadColor(device, e.addr.index, COL_DRUM_HIT);
+  } else {
+    setPadColor(device, e.addr.index, tiltDrumRowColor(track, anySoloed()));
+  }
+}
+
+function handleTiltEvent(device: number, e: LaunchpadEvent): void {
+  const store = useSequencerStore.getState();
+  if (e.addr.element === 'side') {
+    // Mode row.
+    if (!e.pressed) return;
+    const j = e.addr.index;
+    if (j < TILT_MODES.length) setTiltMode(device, TILT_MODES[j]);
+    else if (j === TILT_PANIC) void invoke('midi_panic').catch(() => {});
+    else if (j === TILT_TRANSPORT) void togglePlayback();
+    return;
+  }
+  if (e.addr.element === 'top') {
+    // Selector rail.
+    if (!e.pressed) return;
+    const track = visibleTracks(tiltSection())[railToTop(e.addr.index)];
+    if (!track) return;
+    if (track.section === 'melodic') tiltPlayTrackId = track.id;
+    store.setFocusedTrackId(track.id);
+    return;
+  }
+  if (e.addr.element !== 'pad') return;
+  const { row, col } = physToTilt(e.addr.index);
+  if (tiltMode === 'play') {
+    handleTiltPlayPad(device, e, row, col);
+    return;
+  }
+  if (tiltMode === 'drum') {
+    handleTiltDrumPad(device, e, row);
+    return;
+  }
+  if (!e.pressed) return;
+  if (tiltMode === 'mute') {
+    const track = visibleTracks(tiltMuteSection)[row];
+    if (track) store.setTrackMute(track.id, !track.mute);
+    return;
+  }
+  // SET: column = song, bottom row = its first scene (see setCellToTilt).
+  fireSessionCell(col, 7 - row);
+}
+
+// Everything the tilt page draws apart from the MUTE playhead (which repaints
+// per step below). A change repaints the tilted pad.
+function tiltSignature(): string {
+  const s = useSequencerStore.getState();
+  let sig = `${tiltMode}/${tiltMuteSection}/${s.focusedTrackId}/${s.scale}/${s.rootNote}/${s.playing}`;
+  sig += sectionSignature('melodic') + '#' + sectionSignature('drum');
+  if (tiltMode === 'set') sig += '#' + sessionSignature();
+  return sig;
+}
+
+function tiltAttach(): () => void {
+  let prev = tiltSignature();
+  const unsubStore = useSequencerStore.subscribe(() => {
+    const next = tiltSignature();
+    if (next === prev) return;
+    prev = next;
+    const d = tiltDevice();
+    if (d >= 0) repaintDevice(d);
+  });
+  // MUTE shows playheads: redraw on each step (bulkRedraw only sends changes).
+  const unsubStep = scheduler.onStep('launchpad:tilt', () => {
+    if (tiltMode !== 'mute') return;
+    const d = tiltDevice();
+    if (d >= 0) repaintDevice(d);
+  });
+  return () => {
+    unsubStore();
+    unsubStep();
+  };
+}
+
+export function isLaunchpadTilted(): boolean {
+  return tiltEnabled;
+}
+
+export function onLaunchpadTiltChange(cb: () => void): () => void {
+  tiltListeners.add(cb);
+  return () => tiltListeners.delete(cb);
+}
+
+/** Turn the tilt page on/off (persisted). With two pads it takes the right half. */
+export function setLaunchpadTilted(on: boolean): void {
+  if (on === tiltEnabled) return;
+  if (on) {
+    // The device about to turn: let its current page clean up first.
+    const count = getConnectedCount();
+    if (count > 0) {
+      const d = count >= 2 ? deviceForHalf(1) : 0;
+      PAGES[deviceMode[d]].onLeave?.(d);
+    }
+  } else {
+    releaseTiltNotes();
+  }
+  tiltEnabled = on;
+  try {
+    localStorage.setItem(TILT_KEY, on ? '1' : '0');
+  } catch {
+    // ignore
+  }
+  if (attached) {
+    resetLastPlayheadAbs();
+    repaintBoth();
+    seedPlayhead();
+  }
+  tiltListeners.forEach((cb) => cb());
 }
 
 // ---------- page registry ----------
@@ -1280,7 +1700,7 @@ function stepAttach(): () => void {
         prevBankSig = nextBankSig;
         // Only the left pad (half 0) shows banks now; half 1 is track-select.
         const device = deviceForHalf(0);
-        if (deviceMode[device] === 'step') {
+        if (modeOf(device) === 'step') {
           for (let i = 0; i < 8; i++) {
             setTopColor(device, i, bankLevel(state.banks[i] ?? null, i, state.activeBank, state.pendingBank));
           }
@@ -1293,7 +1713,7 @@ function stepAttach(): () => void {
       if (state.focusedTrackId !== prevFocus) {
         prevFocus = state.focusedTrackId;
         const tDevice = deviceForHalf(1);
-        if (deviceMode[tDevice] === 'step') {
+        if (modeOf(tDevice) === 'step') {
           const tracks = visibleTracks(state.viewSection);
           const anySolo = anySoloed();
           for (let i = 0; i < 8; i++) {
@@ -1338,7 +1758,7 @@ function sessionAttach(): () => void {
     if (next !== prevSessionSig) {
       prevSessionSig = next;
       for (let d = 0; d < getConnectedCount(); d++) {
-        if (deviceMode[d] === 'session') repaintDevice(d);
+        if (modeOf(d) === 'session') repaintDevice(d);
       }
     }
   });
@@ -1354,7 +1774,7 @@ function keyboardAttach(): () => void {
     if (next !== prevKbSig) {
       prevKbSig = next;
       for (let d = 0; d < getConnectedCount(); d++) {
-        if (deviceMode[d] === 'keyboard') repaintDevice(d);
+        if (modeOf(d) === 'keyboard') repaintDevice(d);
       }
     }
   });
@@ -1393,6 +1813,14 @@ const PAGES: Record<DeviceMode, LaunchpadPage> = {
     handleEvent: handleDrumEvent,
     attach: drumAttach,
   },
+  tilt: {
+    id: 'tilt',
+    buildSurface: buildTiltSurface,
+    applyOverlay: applyTiltOverlay,
+    handleEvent: handleTiltEvent,
+    onLeave: () => releaseTiltNotes(),
+    attach: tiltAttach,
+  },
 };
 
 export function attachLaunchpadBindings(): void {
@@ -1411,6 +1839,9 @@ export function attachLaunchpadBindings(): void {
       if (state.playing !== prevPlaying) {
         prevPlaying = state.playing;
         for (let d = 0; d < getConnectedCount(); d++) {
+          // The tilted pad's side[0] is its PLAY mode button; its own
+          // play/stop is repainted by the tilt page.
+          if (modeOf(d) === 'tilt') continue;
           setSideColor(d, 0, state.playing ? COL_PLAY_PLAYING : COL_PLAY_STOPPED);
         }
       }
@@ -1442,6 +1873,9 @@ export function detachLaunchpadBindings(): void {
   resetLastPlayheadAbs();
   releaseKbNotes(0);
   releaseKbNotes(1);
+  releaseTiltNotes();
+  tiltMode = 'play';
+  tiltMuteSection = 'melodic';
   kbHeld.clear();
   heldPads.clear();
   deviceMode[0] = 'step';

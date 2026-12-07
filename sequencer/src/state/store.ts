@@ -433,6 +433,31 @@ function readPersistedSyncSource(): 'internal' | 'external' {
   }
 }
 
+// Whether the external master's Start/Stop drive Sequence's transport. Off =
+// tempo only: Sequence starts on its own Play (on the master's next bar) and
+// keeps running through the master's Stop. Default on. Persisted like the rest
+// of the clock routing.
+const LS_CLOCK_FOLLOW_TRANSPORT = 'newspeech.sequencer.clockFollowTransport';
+
+function readPersistedClockFollowTransport(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem(LS_CLOCK_FOLLOW_TRANSPORT) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function writePersistedClockFollowTransport(v: boolean): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (v) localStorage.removeItem(LS_CLOCK_FOLLOW_TRANSPORT);
+    else localStorage.setItem(LS_CLOCK_FOLLOW_TRANSPORT, '0');
+  } catch {
+    /* quota / private mode — silent */
+  }
+}
+
 function writePersistedSyncSource(v: 'internal' | 'external'): void {
   if (typeof localStorage === 'undefined') return;
   try {
@@ -896,6 +921,8 @@ export interface SequencerState {
   // suppressed to avoid feedback. Rig routing, persisted, not in .seq.
   syncSource: 'internal' | 'external';
   setSyncSource: (src: 'internal' | 'external') => void;
+  clockFollowTransport: boolean;
+  setClockFollowTransport: (on: boolean) => void;
   // Input port whose system-realtime stream drives the follow. Single port
   // (only a master sends clock); null = nothing drives sync.
   midiClockInPort: string | null;
@@ -1514,6 +1541,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   midiOutDeviceId: null,
   midiClockOutPorts: readPersistedClockOut(),
   syncSource: readPersistedSyncSource(),
+  clockFollowTransport: readPersistedClockFollowTransport(),
   midiClockInPort: readPersistedClockIn(),
   midiThruIn: readPersistedString(LS_MIDI_THRU_IN),
   midiThruOut: readPersistedString(LS_MIDI_THRU_OUT),
@@ -1690,6 +1718,10 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   setSyncSource: (syncSource) => {
     writePersistedSyncSource(syncSource);
     set({ syncSource });
+  },
+  setClockFollowTransport: (clockFollowTransport) => {
+    writePersistedClockFollowTransport(clockFollowTransport);
+    set({ clockFollowTransport });
   },
   setMidiClockInPort: (midiClockInPort) => {
     writePersistedClockIn(midiClockInPort);

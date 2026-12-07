@@ -10,6 +10,11 @@ import {
   getConnectedInputPorts,
   onLaunchpadConnectionChange,
 } from '../midi/launchpad';
+import {
+  isLaunchpadTilted,
+  onLaunchpadTiltChange,
+  setLaunchpadTilted,
+} from '../midi/launchpadBindings';
 import { isTauri } from '@tauri-apps/api/core';
 import {
   launchControlXL3Bindings,
@@ -560,12 +565,14 @@ function MidiInputCluster() {
 function LaunchpadStatus() {
   const [count, setCount] = useState(getConnectedCount());
   const [ports, setPorts] = useState<string[]>(getConnectedInputPorts());
+  const [tilted, setTilted] = useState(isLaunchpadTilted());
   useEffect(() => {
     return onLaunchpadConnectionChange(() => {
       setCount(getConnectedCount());
       setPorts(getConnectedInputPorts());
     });
   }, []);
+  useEffect(() => onLaunchpadTiltChange(() => setTilted(isLaunchpadTilted())), []);
   if (!NATIVE) return null;
   const connected = count > 0;
   // Two dots = the left/right pair; each lights as its device connects. With
@@ -587,6 +594,14 @@ function LaunchpadStatus() {
         <span className={count >= 2 ? 'text-white' : 'text-white/30'}>●</span>
       </span>
       <span>launchpad</span>
+      <button
+        type="button"
+        onClick={() => setLaunchpadTilted(!tilted)}
+        className="text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+        title="tilt: play the right pad (or the only pad) turned 90° left, as an instrument"
+      >
+        {tilted ? '●' : '○'} tilt
+      </button>
     </div>
   );
 }
@@ -708,6 +723,8 @@ function ClockLockDot() {
 // so the in/out labels disambiguate the two pickers.
 function ClockRow() {
   const following = useSequencerStore((s) => s.syncSource === 'external');
+  const followTransport = useSequencerStore((s) => s.clockFollowTransport);
+  const setFollowTransport = useSequencerStore((s) => s.setClockFollowTransport);
   const subLabel = 'text-[11px] uppercase tracking-widest opacity-40';
   return (
     <div className="flex items-center gap-2 flex-wrap">
@@ -717,6 +734,18 @@ function ClockRow() {
           <span className={subLabel}>in</span>
           <MidiClockInSelector />
           <ClockLockDot />
+          <button
+            type="button"
+            onClick={() => setFollowTransport(!followTransport)}
+            className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+            title={
+              followTransport
+                ? "on: the master's start and stop start and stop sequence"
+                : "off: tempo only. play starts sequence on the master's next bar; the master's start and stop are ignored"
+            }
+          >
+            {followTransport ? '●' : '○'} start/stop
+          </button>
           <span className={subLabel}>out</span>
         </>
       )}

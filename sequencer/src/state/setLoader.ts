@@ -2,7 +2,7 @@
 // PerformanceDialog "load folder…" path. File IO goes through the Rust
 // commands; parsing stays in persist.ts.
 import { invoke } from '@tauri-apps/api/core';
-import type { Song } from './store';
+import { useSequencerStore, PERFORMANCE_SLOT_COUNT, type Song } from './store';
 import {
   parseSeqset,
   parseSongFromSeq,
@@ -123,4 +123,76 @@ export function songVoiceIds(song: Song): string[] {
     for (const b of sc.banks) if (b) take(b.tracks);
   }
   return [...ids];
+}
+
+// Load a .seqset as the performance: every referenced song is read fresh from
+// disk (absolute path first, then relative to the set's folder, so the set
+// survives folder moves), and the active song goes live. Shared by the
+// Performance dialog, Finder open-with, and a set passed at launch. Returns
+// the song files that couldn't be read, or an error when the set itself
+// can't be read or parsed.
+export async function loadSeqsetFile(
+  setPath: string,
+): Promise<{ ok: true; missing: string[] } | { ok: false; error: string }> {
+  let text: string;
+  try {
+    text = await invoke<string>('read_text_file', { path: setPath });
+  } catch (err) {
+    return { ok: false, error: `could not read ${setPath}: ${String(err)}` };
+  }
+  const parsed = parseSeqset(text);
+  if (!parsed) return { ok: false, error: 'could not parse this .seqset file' };
+  const { replacePerformance } = useSequencerStore.getState();
+  if (parsed.kind === 'embedded') {
+    // Legacy set — songs hydrate from the file itself; saving it in the new
+    // format extracts them to .seq files.
+    replacePerformance(parsed.performance);
+    return { ok: true, missing: [] };
+  }
+  const setDir = dirOf(setPath);
+  const songs: (Song | null)[] = Array.from({ length: PERFORMANCE_SLOT_COUNT }, () => null);
+  const songPaths: (string | null)[] = Array.from({ length: PERFORMANCE_SLOT_COUNT }, () => null);
+  const missing: string[] = [];
+  for (let i = 0; i < PERFORMANCE_SLOT_COUNT; i++) {
+    const ref = parsed.refs[i];
+    if (!ref) continue;
+    let resolvedPath = ref.path;
+    let songText: string | null = null;
+    try {
+      songText = await invoke<string>('read_text_file', { path: resolvedPath });
+    } catch {
+      if (ref.rel) {
+        const alt = resolveRelativePath(setDir, ref.rel);
+        try {
+          songText = await invoke<string>('read_text_file', { path: alt });
+          resolvedPath = alt;
+        } catch {
+          // stays missing
+        }
+      }
+    }
+    // Keep the reference either way — a temporarily-missing file (e.g.
+    // un-synced folder) must survive a load→save round trip.
+    songPaths[i] = resolvedPath;
+    if (songText === null) {
+      missing.push(ref.path.split('/').pop() ?? ref.path);
+      continue;
+    }
+    const song = parseSongFromSeq(songText);
+    if (!song) {
+      missing.push(ref.path.split('/').pop() ?? ref.path);
+      continue;
+    }
+    songs[i] = { ...song, name: ref.name ?? song.name ?? songNameFromFilename(resolvedPath) };
+  }
+  replacePerformance({
+    name: parsed.name,
+    songs,
+    songPaths,
+    activeSong: parsed.activeSong !== null && songs[parsed.activeSong] ? parsed.activeSong : null,
+    pendingSong: null,
+    tailOutBarsRemaining: 0,
+    tailOutBars: parsed.tailOutBars,
+  });
+  return { ok: true, missing };
 }

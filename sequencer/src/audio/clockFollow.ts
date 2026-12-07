@@ -297,8 +297,18 @@ export function handleClockTick(msg: Extract<MidiMessage, { msg: 'clock-tick' }>
 // Transport path: start/stop/continue arrive as raw realtime bytes on the
 // message channel (rare, never throttled). 0xF8 is intercepted in Rust and
 // never reaches here.
+//
+// With clockFollowTransport off (tempo only) the master's Start/Stop don't
+// touch Sequence's transport: you start it with Play, which lands on the
+// master's next bar (followPlayToggle), and it keeps running if the master
+// stops. The bar grid is unaffected — Rust still counts it from the master's
+// Start (since_start) — so only the beat phase is reset here.
 export function handleClockRealtime(msg: Extract<MidiMessage, { msg: 'realtime' }>): void {
   if (!followGate(msg.port)) return;
+  if (!useSequencerStore.getState().clockFollowTransport) {
+    if (msg.status === 0xfa || msg.status === 0xfb) pulseCounter = 0;
+    return;
+  }
   switch (msg.status) {
     case 0xfa:
       feedTransportStart();

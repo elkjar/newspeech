@@ -37,6 +37,7 @@ import type { ChordDegree } from './audio/chords';
 import { togglePlayback, panicKill } from './audio/transport';
 import { SongView } from './components/SongView';
 import { isTauri, invoke } from '@tauri-apps/api/core';
+import { loadSeqsetFile } from './state/setLoader';
 import { installDispatcher } from './engine/dispatcher';
 import { installParamPush } from './engine/paramPush';
 import { installLfoPush } from './engine/lfoPush';
@@ -302,20 +303,41 @@ export function App() {
   useEffect(() => {
     if (!NATIVE) return;
     let disposed = false;
+    // A .seqset loads as the whole performance (its active song goes live);
+    // a .seq loads into the current song.
+    const openPath = async (path: string) => {
+      if (/\.seqset$/i.test(path)) {
+        const result = await loadSeqsetFile(path);
+        if (!result.ok) console.error('[open-file] set load failed:', result.error);
+        else if (result.missing.length) console.warn('[open-file] set missing songs:', result.missing);
+        return;
+      }
+      const text = await invoke<string>('read_text_file', { path });
+      if (loadProjectFromText(text)) adoptLoadedFile(path);
+    };
     const drain = async () => {
       try {
         const paths = await invoke<string[]>('take_pending_open_files');
         if (disposed || paths.length === 0) return;
         // Multiple files selected → the last one wins (single-document app).
-        const path = paths[paths.length - 1];
-        const text = await invoke<string>('read_text_file', { path });
-        if (loadProjectFromText(text)) adoptLoadedFile(path);
+        await openPath(paths[paths.length - 1]);
       } catch (err) {
         console.error('[open-file] failed:', err);
       }
     };
+    // A file passed on the command line at launch (e.g. a set handed to the dev
+    // build: `npm run tauri:dev -- -- -- /path/set.seqset`).
+    const openLaunchArg = async () => {
+      try {
+        const args = await invoke<string[]>('launch_args');
+        const path = [...args].reverse().find((a) => /\.(seqset|seq|seqcomp)$/i.test(a));
+        if (path && !disposed) await openPath(path);
+      } catch (err) {
+        console.error('[open-file] launch arg failed:', err);
+      }
+    };
     const unlisten = listen('open-files-pending', () => void drain());
-    void drain();
+    void openLaunchArg().then(() => drain());
     return () => {
       disposed = true;
       void unlisten.then((u) => u());

@@ -9,15 +9,14 @@ import {
 import {
   exportPerformance,
   filenameSlug,
-  parseSeqset,
   parseSongFromSeq,
-  resolveRelativePath,
   songToSeqText,
   songNameFromFilename,
   dirOf,
 } from '../state/persist';
 import { ensureWorkingSongSaved, switchToSong } from '../state/songFileSync';
 import { NOTE_NAMES } from '../audio/scale';
+import { loadSeqsetFile } from '../state/setLoader';
 
 // Performance dialog — modal authoring + live-trigger surface for the
 // outermost layer of the hierarchy (scene → composition/song →
@@ -209,7 +208,6 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
   const clearSong = useSequencerStore((s) => s.clearSong);
   const moveSong = useSequencerStore((s) => s.moveSong);
   const importSong = useSequencerStore((s) => s.importSong);
-  const replacePerformance = useSequencerStore((s) => s.replacePerformance);
   const setPerformanceTailOutBars = useSequencerStore(
     (s) => s.setPerformanceTailOutBars,
   );
@@ -365,81 +363,15 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
         filters: SEQSET_FILTER,
       });
       if (!picked || typeof picked !== 'string') return;
-      const text = await invoke<string>('read_text_file', { path: picked });
       setImportError(null);
-      const parsed = parseSeqset(text);
-      if (!parsed) {
-        setImportError('could not parse this .seqset file');
+      const result = await loadSeqsetFile(picked);
+      if (!result.ok) {
+        setImportError(result.error);
         return;
       }
-      if (parsed.kind === 'embedded') {
-        // Legacy set — songs hydrate from the file itself; saving it in
-        // the new format extracts them to .seq files.
-        replacePerformance(parsed.performance);
-        return;
-      }
-      // Reference set: resolve every song fresh from disk, absolute path
-      // first, then relative to the set's folder (survives folder moves).
-      const setDir = dirOf(picked);
-      const songs: (Song | null)[] = Array.from(
-        { length: PERFORMANCE_SLOT_COUNT },
-        () => null,
-      );
-      const songPaths: (string | null)[] = Array.from(
-        { length: PERFORMANCE_SLOT_COUNT },
-        () => null,
-      );
-      const missing: string[] = [];
-      for (let i = 0; i < PERFORMANCE_SLOT_COUNT; i++) {
-        const ref = parsed.refs[i];
-        if (!ref) continue;
-        let resolvedPath = ref.path;
-        let songText: string | null = null;
-        try {
-          songText = await invoke<string>('read_text_file', { path: resolvedPath });
-        } catch {
-          if (ref.rel) {
-            const alt = resolveRelativePath(setDir, ref.rel);
-            try {
-              songText = await invoke<string>('read_text_file', { path: alt });
-              resolvedPath = alt;
-            } catch {
-              // stays missing
-            }
-          }
-        }
-        // Keep the reference either way — a temporarily-missing file (e.g.
-        // un-synced folder) must survive a load→save round trip.
-        songPaths[i] = resolvedPath;
-        if (songText === null) {
-          missing.push(ref.path.split('/').pop() ?? ref.path);
-          continue;
-        }
-        const song = parseSongFromSeq(songText);
-        if (!song) {
-          missing.push(ref.path.split('/').pop() ?? ref.path);
-          continue;
-        }
-        songs[i] = {
-          ...song,
-          name: ref.name ?? song.name ?? songNameFromFilename(resolvedPath),
-        };
-      }
-      replacePerformance({
-        name: parsed.name,
-        songs,
-        songPaths,
-        activeSong:
-          parsed.activeSong !== null && songs[parsed.activeSong]
-            ? parsed.activeSong
-            : null,
-        pendingSong: null,
-        tailOutBarsRemaining: 0,
-        tailOutBars: parsed.tailOutBars,
-      });
-      if (missing.length) {
+      if (result.missing.length) {
         setImportError(
-          `missing song file${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`,
+          `missing song file${result.missing.length > 1 ? 's' : ''}: ${result.missing.join(', ')}`,
         );
       }
     } catch (err) {

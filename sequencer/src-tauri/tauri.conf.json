@@ -47,6 +47,13 @@
         "description": "newspeech sequence song",
         "role": "Editor",
         "mimeType": "application/json"
+      },
+      {
+        "ext": ["seqset"],
+        "name": "newspeech set",
+        "description": "newspeech sequence set",
+        "role": "Editor",
+        "mimeType": "application/json"
       }
     ],
     "icon": [
