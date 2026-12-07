@@ -12,7 +12,8 @@
     "tauri:build": "tauri build",
     "broadcast:dev": "cd src-tauri-broadcast && tauri dev",
     "broadcast:build": "cd src-tauri-broadcast && tauri build",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "test": "vitest run"
   },
   "dependencies": {
     "@polyend/tracker-lib": "^0.1.1",
@@ -35,6 +36,7 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",
-    "vite": "^5.4.10"
+    "vite": "^5.4.10",
+    "vitest": "^2.1.9"
   }
 }
