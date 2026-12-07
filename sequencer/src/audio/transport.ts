@@ -1,6 +1,7 @@
 import { scheduler } from './scheduler';
 import { cancelScheduledMidi, midiPanic } from './midiOut';
 import { clockTransportStart, clockTransportStop } from './midiClock';
+import { followPlayToggle } from './clockFollow';
 import { useSequencerStore, arrangementStartRow } from '../state/store';
 import { clearOverlay } from './mutationOverlay';
 
@@ -102,9 +103,13 @@ export function endArrangementPlayback(): void {
 
 export async function togglePlayback(): Promise<void> {
   const store = useSequencerStore.getState();
-  // Follow mode: transport is driven by the external master's Start/Stop, so
-  // the local play/stop toggle (and its hardware bindings) is a no-op.
-  if (store.syncSource === 'external') return;
+  // Follow mode: the master's Start/Stop still drive the transport, and the
+  // local play/stop (and its hardware bindings) joins on the master's next bar
+  // or leaves at once (clockFollow.ts followPlayToggle).
+  if (store.syncSource === 'external') {
+    followPlayToggle();
+    return;
+  }
   if (store.playing) {
     // Sequence is the clock master: announce stop to followers, then tear down.
     clockTransportStop();

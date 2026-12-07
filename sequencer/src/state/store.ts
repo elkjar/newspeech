@@ -912,6 +912,10 @@ export interface SequencerState {
   // HMR module-instance drift. Transient — not persisted.
   clockFollowLocked: boolean;
   setClockFollowLocked: (locked: boolean) => void;
+  // Follow mode: Play was pressed and Sequence waits for the master's next bar
+  // to start (clockFollow.ts launchAtNextBar). Runtime only, not persisted.
+  clockFollowLaunchPending: boolean;
+  setClockFollowLaunchPending: (pending: boolean) => void;
   // External-mixer control (XL3 mixer page): active profile id (null = off)
   // and the MIDI output the mixer CC goes to.
   externalMixerProfileId: string | null;
@@ -1514,6 +1518,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   midiThruIn: readPersistedString(LS_MIDI_THRU_IN),
   midiThruOut: readPersistedString(LS_MIDI_THRU_OUT),
   clockFollowLocked: false,
+  clockFollowLaunchPending: false,
   externalMixerProfileId: readPersistedExternalMixerProfile(),
   externalMixerPort: readPersistedExternalMixerPort(),
   liveMasterOff: readPersistedLiveMasterOff(),
@@ -1699,6 +1704,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
     set({ midiThruOut });
   },
   setClockFollowLocked: (clockFollowLocked) => set({ clockFollowLocked }),
+  setClockFollowLaunchPending: (clockFollowLaunchPending) => set({ clockFollowLaunchPending }),
   setExternalMixerProfileId: (externalMixerProfileId) => {
     writePersistedExternalMixerProfile(externalMixerProfileId);
     set({ externalMixerProfileId });

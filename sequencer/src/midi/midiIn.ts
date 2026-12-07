@@ -23,7 +23,7 @@ export type MidiMessage =
   | { msg: 'realtime'; status: number; port: string }
   // Native clock tick: a throttled, counter-tagged 0xF8 stream (see midi.rs).
   // `count` is the cumulative pulse count, `micros` the hardware timestamp.
-  | { msg: 'clock-tick'; count: number; micros: number; port: string };
+  | { msg: 'clock-tick'; count: number; micros: number; port: string; sinceStart: number | null };
 
 let listener: ((msg: MidiMessage) => void) | null = null;
 let portListener: ((name: string) => void) | null = null;
@@ -137,12 +137,12 @@ async function initTauri(): Promise<boolean> {
     // message channel so the ~48/sec pulse rate can't starve it. Forwarded as a
     // clock-tick message so it funnels through the same dispatcher/listener.
     if (tauriClockUnlisten) tauriClockUnlisten();
-    tauriClockUnlisten = await listen<{ port: string; count: number; micros: number }>(
+    tauriClockUnlisten = await listen<{ port: string; count: number; micros: number; since_start: number | null }>(
       'midi://clock',
       (event) => {
         if (!listener) return;
-        const { port, count, micros } = event.payload;
-        listener({ msg: 'clock-tick', count, micros, port });
+        const { port, count, micros, since_start } = event.payload;
+        listener({ msg: 'clock-tick', count, micros, port, sinceStart: since_start ?? null });
       }
     );
     if (tauriPoll === null) {

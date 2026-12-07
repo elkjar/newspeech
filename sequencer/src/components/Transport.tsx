@@ -366,6 +366,8 @@ export function ImportIcon() {
 export function PlayButton() {
   const playing = useSequencerStore((s) => s.playing);
   const following = useSequencerStore((s) => s.syncSource === 'external');
+  const locked = useSequencerStore((s) => s.clockFollowLocked);
+  const pending = useSequencerStore((s) => s.clockFollowLaunchPending);
   const learn = useMidiLearn('transport:play');
   const handleClick = () => {
     if (learn.onLearnClick) {
@@ -374,21 +376,31 @@ export function PlayButton() {
     }
     void togglePlayback();
   };
+  // Following with no clock coming in: nothing to join.
+  const idle = following && !locked && !playing;
   return (
     <button
       onClick={handleClick}
-      disabled={following}
+      disabled={idle}
       title={
-        following
-          ? 'following external transport — start/stop from the master'
+        idle
+          ? 'following: no clock from the master'
+          : following && !learn.isLearnTarget
+            ? playing
+              ? 'stop now (the master keeps running)'
+              : pending
+                ? 'starting on the master’s next bar — press again to cancel'
+                : 'start on the master’s next bar'
           : learn.isLearnTarget
             ? 'transport — learning…'
             : `${playing ? 'stop' : 'play'}${learn.learning && learn.bindingLabel ? ' · ' + learn.bindingLabel : ''}`
       }
       className={[
         'relative px-6 py-3 border uppercase tracking-widest text-xs transition-colors',
-        following
+        idle
           ? 'border-white/10 text-white/30 cursor-default'
+          : pending
+            ? 'border-white/40 text-white/60'
           : learn.isLearnTarget
             ? 'border-white'
             : learn.learning && learn.bound
@@ -396,7 +408,7 @@ export function PlayButton() {
               : 'border-white/15 hover:border-white',
       ].join(' ')}
     >
-      {playing ? '■ stop' : '▶ play'}
+      {playing ? '■ stop' : pending ? '… next bar' : '▶ play'}
     </button>
   );
 }

@@ -54,6 +54,14 @@ let pulseCounter = 0;
 let lastPulseRate = 0;
 let lastDCount = 0;
 let lastDMicros = 0;
+// The bar grid: clock pulses since the master's last Start (Rust counts them,
+// midi.rs since_start; null until a Start has been seen on this connection),
+// and the engine time the latest tick arrived, so the next downbeat can be
+// placed on the engine clock. A pending next-bar launch (Play while following).
+const PULSES_PER_BAR = PPQN * 4;
+let lastSinceStart: number | null = null;
+let lastTickEngineS = 0;
+let launchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const lockListeners = new Set<(locked: boolean) => void>();
 
@@ -99,6 +107,8 @@ export function getClockDebug(): { dCount: number; dMicros: number } {
 }
 
 export function resetTracker(): void {
+  cancelLaunch();
+  lastSinceStart = null;
   lastCount = null;
   lastMicros = 0;
   emaBpm = null;
@@ -124,7 +134,9 @@ function publishBpm(): void {
 }
 
 // Native clock tick: cumulative pulse count + hardware timestamp (microseconds).
-export function feedClockTick(count: number, micros: number): void {
+export function feedClockTick(count: number, micros: number, sinceStart: number | null = null): void {
+  lastSinceStart = sinceStart;
+  lastTickEngineS = engineNow();
   if (lastCount === null) {
     lastCount = count;
     lastMicros = micros;
@@ -159,9 +171,10 @@ export function feedClockTick(count: number, micros: number): void {
 // downbeat). The phase nudge (later step) trims ongoing alignment.
 const START_LOOKAHEAD_S = 0.015;
 
-async function startFollowPlayback(): Promise<void> {
+async function startFollowPlayback(at?: number): Promise<void> {
   await prepareForPlay();
-  scheduler.start(engineNow() + START_LOOKAHEAD_S);
+  const startAt = at !== undefined && at > engineNow() ? at : engineNow() + START_LOOKAHEAD_S;
+  scheduler.start(startAt);
   pulseCounter = 0;
   useSequencerStore.getState().setPlaying(true);
   // Relay: spin up the pulse thread (clockTransportStart ensures it) and
@@ -171,8 +184,11 @@ async function startFollowPlayback(): Promise<void> {
   // the master. setClockBpm (App.tsx bpm effect) keeps the relay tempo
   // tracking. Unlike the internal master, the relay stream is bracketed by the
   // master's transport (torn down on Stop) — the master itself stops sending
-  // clock when it stops.
-  clockTransportStart();
+  // clock when it stops. A next-bar launch sends the relay's Start on that bar,
+  // not now, so what follows Sequence (the KeyStep) comes in with it.
+  const relayMs = (startAt - engineNow()) * 1000;
+  if (relayMs > 5) setTimeout(clockTransportStart, relayMs);
+  else clockTransportStart();
 }
 
 // 0xFA Start: launch from the top on the master's downbeat. Redundant Starts
@@ -180,6 +196,7 @@ async function startFollowPlayback(): Promise<void> {
 // so they don't stutter the sequence.
 export function feedTransportStart(): void {
   pulseCounter = 0;
+  cancelLaunch();  // (the master's Start starts it anyway, from the top)
   if (useSequencerStore.getState().playing) return;
   void startFollowPlayback();
 }
@@ -191,9 +208,76 @@ export function feedTransportContinue(): void {
 
 // 0xFC Stop: halt playback and tear down the relay (final Stop to the rig).
 export function feedTransportStop(): void {
+  cancelLaunch();
   if (!useSequencerStore.getState().playing) return;
   stopPlaybackLocal();
   clockEngineStop(true);
+}
+
+// --- Play while following: start on the master's next bar -------------------
+//
+// The master (Ableton) runs the whole set; Sequence joins and leaves on its own
+// Play button instead of the master's transport. The bar grid is counted from
+// the master's last Start (since_start), 4/4: the next downbeat is the next
+// pulse whose index since Start is a multiple of 96. Its time is extrapolated
+// from the latest tick (every 6 pulses) at the tracked tempo.
+
+// Engine time (s) of the master's next downbeat at least `leadS` from now, or
+// null when there's no grid: no clock locked, or no Start seen (Sequence came
+// up after the master started).
+export function nextBarTime(leadS = 0.06): number | null {
+  if (!locked || lastSinceStart === null || emaBpm === null) return null;
+  const pulseS = 60 / (emaBpm * PPQN);
+  const n = lastSinceStart;  // pulses since Start so far: the last one's index is n - 1, at the tick
+  const k = Math.ceil(n / PULSES_PER_BAR) * PULSES_PER_BAR;  // the next downbeat's index
+  let t = lastTickEngineS + (k - n + 1) * pulseS;
+  const barS = PULSES_PER_BAR * pulseS;
+  while (t < engineNow() + leadS) t += barS;
+  return t;
+}
+
+function cancelLaunch(): void {
+  if (launchTimer !== null) {
+    clearTimeout(launchTimer);
+    launchTimer = null;
+  }
+  if (useSequencerStore.getState().clockFollowLaunchPending) {
+    useSequencerStore.getState().setClockFollowLaunchPending(false);
+  }
+}
+
+// Play while following. Playing: stop now (and the relay, so what follows
+// Sequence stops with it). Waiting for the bar: cancel. Stopped: start on the
+// master's next bar; with a clock but no Start seen, at once (the bar is
+// unknown); with no clock, nothing (the master isn't running).
+export function followPlayToggle(): void {
+  const s = useSequencerStore.getState();
+  if (s.playing) {
+    stopPlaybackLocal();
+    clockEngineStop(true);
+    return;
+  }
+  if (launchTimer !== null) {
+    cancelLaunch();
+    return;
+  }
+  if (!locked) return;
+  const t = nextBarTime();
+  if (t === null) {
+    void startFollowPlayback();
+    return;
+  }
+  void prepareForPlay();  // (warm now, so the bar isn't late)
+  s.setClockFollowLaunchPending(true);
+  // Wake a little before the bar, re-place it from the freshest tick, and hand
+  // the scheduler its exact time (setTimeout's jitter doesn't reach the audio).
+  const wakeMs = Math.max(0, (t - 0.12 - engineNow()) * 1000);
+  launchTimer = setTimeout(() => {
+    launchTimer = null;
+    useSequencerStore.getState().setClockFollowLaunchPending(false);
+    const at = nextBarTime(0.02) ?? t;
+    void startFollowPlayback(Math.abs(at - t) < 0.25 ? at : t);
+  }, wakeMs);
 }
 
 function followGate(port: string): boolean {
@@ -207,7 +291,7 @@ function followGate(port: string): boolean {
 // Native tempo path: throttled, counter-tagged clock ticks from Rust.
 export function handleClockTick(msg: Extract<MidiMessage, { msg: 'clock-tick' }>): void {
   if (!followGate(msg.port)) return;
-  feedClockTick(msg.count, msg.micros);
+  feedClockTick(msg.count, msg.micros, msg.sinceStart);
 }
 
 // Transport path: start/stop/continue arrive as raw realtime bytes on the
@@ -230,6 +314,7 @@ export function handleClockRealtime(msg: Extract<MidiMessage, { msg: 'realtime' 
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    cancelLaunch();
     lockListeners.clear();
     resetTracker();
   });

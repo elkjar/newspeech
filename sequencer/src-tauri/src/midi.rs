@@ -103,6 +103,11 @@ pub struct MidiMessageEvent {
 pub struct ClockTickEvent {
     pub port: String,
     pub count: u64,
+    // Clock pulses since the master's last Start (0xFA), or None before one is
+    // seen on this connection. The bar grid: the pulse after a Start is beat 1,
+    // so the downbeats are the pulses whose 0-based index since Start is a
+    // multiple of 96 (4/4). Continue and Stop keep it (Continue resumes).
+    pub since_start: Option<u64>,
     // Hardware timestamp in microseconds (midir's callback timestamp). Only
     // deltas are meaningful — the epoch is platform-dependent.
     pub micros: u64,
@@ -165,6 +170,7 @@ pub fn midi_subscribe_input(
     // owns this across invocations without any shared state. Survives dropped
     // IPC ticks because JS reads cumulative count deltas, not per-tick presence.
     let mut clock_count: u64 = 0;
+    let mut since_start: Option<u64> = None;
     // Stamp ticks from a Rust-owned monotonic clock, not midir's callback
     // timestamp: that timestamp's units are platform-dependent (raw mach ticks
     // on Apple Silicon, not microseconds), which corrupts the JS tempo math.
@@ -180,7 +186,17 @@ pub fn midi_subscribe_input(
                 // carry MANY 0xF8 clock bytes (and clock can be interleaved
                 // inside other messages). Count every clock byte — not just
                 // single-byte packets — or most pulses go missing at speed.
-                let clock_pulses = msg.iter().filter(|&&b| b == 0xF8).count() as u64;
+                // In byte order, so a Start inside the buffer splits its pulses
+                // into before (the old count) and after (the new bar grid).
+                let mut clock_pulses: u64 = 0;
+                for &b in msg {
+                    if b == 0xF8 {
+                        clock_pulses += 1;
+                        since_start = since_start.map(|n| n + 1);
+                    } else if b == 0xFA {
+                        since_start = Some(0);
+                    }
+                }
                 if clock_pulses > 0 {
                     let prev = clock_count;
                     clock_count = clock_count.wrapping_add(clock_pulses);
@@ -193,6 +209,7 @@ pub fn midi_subscribe_input(
                             ClockTickEvent {
                                 port: cb_port.clone(),
                                 count: clock_count,
+                                since_start,
                                 micros: clock_start.elapsed().as_micros() as u64,
                             },
                         );
