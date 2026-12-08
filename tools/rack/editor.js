@@ -2,6 +2,7 @@ import { Midi } from "./midi.js";
 import { makeDriver, TRANSPORTS, OUT_ONLY } from "./drivers.js";
 import { APP, invoke } from "./tauri.js";
 import { createKnob } from "./knob.js";
+import { LaunchpadKeys, SCALES, NOTE_NAMES } from "./launchpad.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -395,6 +396,7 @@ const toggleHold = () => held.size ? allNotesOff() : noteOn("hold", 12 * octave 
 // sustain pass through on the note channel. Its other CCs stay off the synth — edit wouldn't
 // know a param had moved.
 function keyboardIn(data) {
+  if (pad.active) return pad.handle(data, view === "edit" && !!schema);
   if (view !== "edit" || !schema) return;
   const kind = data[0] & 0xf0;
   if (kind === 0x90 && data[2] > 0) return noteOn(`in:${data[1]}`, data[1], data[2]);
@@ -407,6 +409,21 @@ function fillKeyboard() {
   const want = midi.savedKeyboard(), ins = midi.inputs();
   $("#kbd").replaceChildren(h("option", { value: "" }, "—"), ...ins.map((p) => h("option", { value: p.id }, p.name)));
   $("#kbd").value = ins.some((p) => p.id === want) ? want : "";
+  syncPad();
+}
+
+// a Launchpad X as keyboard in plays Sequence's tilted octave-row layout (launchpad.js)
+const pad = new LaunchpadKeys(midi, {
+  play: (id, n, vel) => noteOn(id, n, vel),
+  stop: (id) => noteOff(id),
+  panic: allNotesOff,
+  get: lsGet, set: lsSet,
+});
+function syncPad() {
+  pad.sync();
+  $("#padkey").hidden = !pad.active;
+  $("#padroot").value = String(pad.root);
+  $("#padscale").value = pad.scale;
 }
 
 // ---------- setup ----------
@@ -482,7 +499,11 @@ async function boot() {
   if (!LOCAL) devices = await (await fetch("devices.json")).json();
   devices = devices.filter((d) => !d.error);
   $("#in").onchange = $("#out").onchange = usePorts;
-  $("#kbd").onchange = () => midi.useKeyboard($("#kbd").value);
+  $("#kbd").onchange = () => { midi.useKeyboard($("#kbd").value); syncPad(); };
+  $("#padroot").replaceChildren(...NOTE_NAMES.map((n, i) => h("option", { value: String(i) }, n)));
+  $("#padscale").replaceChildren(...Object.keys(SCALES).map((k) => h("option", { value: k }, k.replace("-", " "))));
+  $("#padroot").onchange = $("#padscale").onchange = () => pad.setKey(Number($("#padroot").value), $("#padscale").value);
+  addEventListener("pagehide", () => pad.release());
   $("#back").onclick = disconnect;
   shelfDrop();
   // the empty cells after the last card count too: dragging there moves it to the end

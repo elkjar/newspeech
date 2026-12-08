@@ -383,6 +383,13 @@
         <div class="msec-label">keyboard</div>
         <label class="cell portcell"><select class="box" id="kbd"></select><span class="clabel">keyboard in</span></label>
         <div class="mnote">a MIDI keyboard on this port plays whichever synth is open — notes, velocity, bend, pressure, mod wheel and sustain, on the synth's note channel. one pick for every synth</div>
+        <div id="padkey" hidden>
+          <div class="mrow">
+            <label class="cell chcell"><select class="box" id="padroot"></select><span class="clabel">root</span></label>
+            <label class="cell portcell"><select class="box" id="padscale"></select><span class="clabel">scale</span></label>
+          </div>
+          <div class="mnote">launchpad x: laid out like Sequence's tilt page. turn it 90° left: each row is an octave of the scale, bottom row = octave 1, roots bright. velocity only. the 7th button along the top once turned = panic, as in Sequence</div>
+        </div>
       </section>
       <section class="msec">
         <div class="msec-label">backups</div>
