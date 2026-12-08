@@ -68,6 +68,8 @@ pub fn run() {
             rack::rack_save_slot_backup,
             rack::rack_read_library,
             rack::rack_write_library,
+            rack::rack_instrument_exists,
+            rack::rack_save_instrument,
             check_update,
         ])
         .setup(|app| {

@@ -83,6 +83,38 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| format!("can't write {}: {e}", path.display()))
 }
 
+// Sequence's MIDI instrument library: __SEQUENCE/INSTRUMENTS beside __RACK (the folder
+// Sequence's settings point at). One <id>.midiinstrument each; Sequence reloads the folder
+// when its window comes to the front.
+fn sequence_instruments(app: &AppHandle) -> Result<PathBuf, String> {
+    root(app)?
+        .parent()
+        .map(|d| d.join("__SEQUENCE/INSTRUMENTS"))
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| "no Sequence instruments folder (__SEQUENCE/INSTRUMENTS beside __RACK)".into())
+}
+
+fn instrument_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        return Err(format!("bad instrument id {id:?}"));
+    }
+    Ok(sequence_instruments(app)?.join(format!("{id}.midiinstrument")))
+}
+
+// is there already a Sequence instrument with this id?
+#[tauri::command]
+pub fn rack_instrument_exists(app: AppHandle, id: String) -> Result<bool, String> {
+    Ok(instrument_file(&app, &id)?.exists())
+}
+
+#[tauri::command]
+pub fn rack_save_instrument(app: AppHandle, id: String, json: String) -> Result<String, String> {
+    serde_json::from_str::<Value>(&json).map_err(|e| format!("not JSON: {e}"))?;
+    let path = instrument_file(&app, &id)?;
+    write_atomic(&path, json.as_bytes())?;
+    Ok(path.display().to_string())
+}
+
 #[derive(Serialize)]
 pub struct BackupList {
     dir: String,

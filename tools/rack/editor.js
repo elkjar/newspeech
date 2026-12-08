@@ -556,6 +556,10 @@ async function boot() {
   $("#store").onclick = openStore;
   $("#st-cancel").onclick = () => $("#storedlg").close();
   $("#st-go").onclick = doStore;
+  $("#sq-cancel").onclick = () => $("#seqdlg").close();
+  $("#sq-go").onclick = saveInstrument;
+  $("#sq-name").oninput = describeInstrument;
+  if (APP) { $("#seqcell").hidden = false; $("#toseq").onclick = openInstrument; }
   $("#st-prog").onchange = () => { stTarget.prog = Math.max(0, Math.min(banks()[stTarget.bank].count - 1, Number($("#st-prog").value) - progBase())); readTarget(); };
   $("#libtoggle").onclick = openSetup;
   $("#pname").oninput = (e) => setName(e.target.value);
@@ -1183,6 +1187,75 @@ async function listBackups(id) {
 // edit.app: files live in Dropbox __RACK/<synth>/ like server.mjs writes them. The
 // folder is found per machine; if it can't be, ask once (rack_pick_root) and retry
 const folderOf = (id) => { const d = devices.find((x) => x.id === id); return d?.folder || d?.name || id; };
+// ---------- save as Sequence instrument ----------
+// a pointer, not the sound: Sequence's MIDI instrument (sequencer/src/instruments/library.ts)
+// is port + channel + bank/program, written as <id>.midiinstrument into Sequence's
+// INSTRUMENTS folder beside __RACK. Picking it on a track calls the program up on the synth,
+// so the sound has to be stored there.
+const ROLES = ["drum", "bass", "lead", "pad", "texture"];
+let sqRole = lsGet("seq.role", "lead"), sqSeq = 0;
+const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const presetName = () => nameString() || (navBanks().length ? slotName(cur.bank, cur.prog) : "");
+
+// what the instrument file will hold, and why the program might be left out
+function instrumentDraft() {
+  const ch = noteChannel();
+  const p = navBanks().length ? driver.pointer?.(cur.bank, cur.prog) ?? null : null;
+  const usable = p && p.ch === ch;
+  const label = $("#sq-name").value.trim();
+  return {
+    label, id: slug(label), port: midi.output?.name || null, ch,
+    pointer: usable ? p : null,
+    why: !navBanks().length ? "none" : !p ? "select" : !usable ? "channel" : null,
+  };
+}
+
+function openInstrument() {
+  if (!midi.output) return status("pick the synth's MIDI out first — the instrument plays on that port", true);
+  $("#sq-name").value = [schema.name, presetName()].filter(Boolean).join(" - ");
+  $("#sq-roles").replaceChildren(...ROLES.map((r) => h("button", { "data-r": r, onclick: () => { sqRole = r; describeInstrument(); } }, r)));
+  $("#seqdlg").showModal();
+  describeInstrument();
+}
+
+async function describeInstrument() {
+  const my = ++sqSeq, d = instrumentDraft();
+  document.querySelectorAll("#sq-roles button").forEach((b) => b.classList.toggle("on", b.dataset.r === sqRole));
+  $("#sq-go").disabled = !d.id;
+  const msg = $("#sq-msg");
+  msg.replaceChildren("Plays on ", h("b", {}, d.port), ` · ch ${d.ch + 1}. `);
+  if (d.pointer) {
+    const { msb, lsb, program } = d.pointer;
+    const bank = msb != null && lsb != null ? `bank ${msb}/${lsb} · ` : msb != null ? `bank ${msb} · ` : lsb != null ? `bank lsb ${lsb} · ` : "";
+    msg.append("Picking it on a track calls up ", h("b", {}, slotName(cur.bank, cur.prog)), ` (${bank}program change ${program}). `);
+    const dirty = Object.keys(saved).length && schema.params.some((p) => saved[p.key] !== values[p.key]);
+    if (dirty && driver.writeProgram) msg.append("Your edits aren't stored on the synth yet: store them to that slot, or Sequence calls up the stored version. ");
+  } else if (d.why === "none") msg.append("This unit has no programs edit can pick, so Sequence plays it as it's set. ");
+  else if (d.why === "channel") msg.append("Its programs change on a different channel from its notes, so Sequence plays it without calling a program up. ");
+  else msg.append("Sequence can't call up this unit's programs (it doesn't use plain bank select + program change), so it plays whatever is loaded. ");
+  if (!d.id) return;
+  try {
+    const exists = await rackCall("rack_instrument_exists", { id: d.id });
+    if (my === sqSeq && exists) msg.append("Replaces Sequence's instrument ", h("b", {}, d.id), ".");
+  } catch (e) { if (my === sqSeq) msg.append(h("b", {}, e.message)); }
+}
+
+async function saveInstrument() {
+  const d = instrumentDraft();
+  if (!d.id) return;
+  lsSet("seq.role", sqRole);
+  const instrument = {
+    id: d.id, label: d.label, role: sqRole, channel: d.ch, portName: d.port,
+    program: d.pointer?.program ?? null, bankMSB: d.pointer?.msb ?? null, bankLSB: d.pointer?.lsb ?? null,
+    fixedNote: null,
+  };
+  try {
+    await rackCall("rack_save_instrument", { id: d.id, json: JSON.stringify({ schema: "newspeech.midiinstrument", version: 1, instrument }, null, 2) + "\n" });
+    $("#seqdlg").close();
+    status(`saved “${d.label}” to Sequence's instruments — it shows up when Sequence is next in front`);
+  } catch (e) { $("#sq-msg").append(h("b", {}, e.message)); }
+}
+
 async function rackCall(cmd, args) {
   try { return await invoke(cmd, args); }
   catch (e) {
