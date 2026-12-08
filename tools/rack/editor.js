@@ -1,6 +1,6 @@
 import { Midi } from "./midi.js";
 import { makeDriver, TRANSPORTS, OUT_ONLY } from "./drivers.js";
-import { APP, invoke } from "./tauri.js";
+import { APP, invoke, appVersion } from "./tauri.js";
 import { createKnob } from "./knob.js";
 import { LaunchpadKeys, SCALES, NOTE_NAMES } from "./launchpad.js";
 
@@ -516,6 +516,17 @@ async function boot() {
   $("#connect-go").onclick = () => runConnect();
   $("#connect-retry").onclick = () => runConnect();
   $("#connect-skip").onclick = () => { skipNames = true; };
+  if (APP) {
+    $("#updates").hidden = false;
+    appVersion().then((v) => { $("#updinfo").textContent = `edit ${v}`; }).catch(() => {});
+    $("#checkupd").onclick = async () => {
+      $("#checkupd").disabled = true;
+      $("#updinfo").textContent = "checking…";
+      try { $("#updinfo").textContent = await invoke("check_update"); }
+      catch (e) { $("#updinfo").textContent = `check failed: ${String(e).slice(0, 120)}`; }
+      $("#checkupd").disabled = false;
+    };
+  }
   $("#reconnect").onclick = () => { closeSetup(); startConnect(schema.id, { auto: false }); };
   $("#ch").onchange = (e) => { lsSet(`${schema.id}.ch`, e.target.value); telemetry(); };
   const mk = createKnob({ label: "amount", fmt: (p, v) => v + "%", onBegin() {}, onEnd() {},
