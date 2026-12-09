@@ -281,6 +281,40 @@
   .modal .portcell { width: 240px; }
   .dim { color: var(--dim); }
 
+  /* a unit's pages (JV-1080 patch / performance) */
+  #modes button { padding: 4px 10px; font-size: 10px; }
+  #modes[hidden], body:not(.state-edit) #modes { display: none; }
+
+  /* parts table (performance pages): one line per part, a header names the columns */
+  fieldset.parts { width: 100%; padding: 10px 12px 8px; }
+  fieldset.parts .ptotal { color: var(--dim); }
+  .phead, .partrow .cells { display: flex; align-items: center; gap: 0 6px; flex-wrap: nowrap; }
+  .phead { padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
+  .pcol { font-size: 9px; color: var(--legend); text-align: center; white-space: nowrap; }
+  .partrow { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid #141414; }
+  .partrow.sel { background: #111; box-shadow: inset 2px 0 0 #fff; }
+  .partrow .cell { padding-top: 0; gap: 2px; }
+  .partrow .dotcell { padding-top: 0; gap: 0; }
+  .partrow button.dot { width: 14px; height: 14px; border-width: 1px; }
+  .partrow .clabel { font-size: 9px; letter-spacing: .06em; color: #8a8a8a; }
+  .partrow .kcell .clabel { color: #9a9a9a; }
+  .partrow .dotcell .clabel, .partrow .pickcell .clabel, .partrow .patchcell .clabel { display: none; }
+  .partrow select.box { padding: 4px 6px; font-size: 10px; }
+  .pnum { width: 38px; flex: none; background: none; border: none; color: #9a9a9a; text-align: left; padding: 0 0 0 6px; cursor: pointer; letter-spacing: .1em; }
+  .pnum i { font-style: normal; color: var(--dim); font-size: 8px; margin-left: 3px; }
+  .partrow.sel .pnum { color: #fff; }
+  .col-part { width: 38px; flex: none; text-align: left; padding-left: 6px; }
+  .col-rx { width: 30px; flex: none; }
+  .col-ch { width: 50px; flex: none; }
+  .col-out { width: 82px; flex: none; }
+  .col-k { width: 44px; flex: none; }
+  .col-patch { width: 330px; flex: none; }
+  .patchpick { display: flex; width: 100%; }
+  .patchpick .pbank { width: 112px; flex: none; }
+  .patchpick .pprog { flex: 1; margin-left: -1px; color: #fff; font-variant-numeric: tabular-nums; }
+  .patchcell.changed .pprog { border-color: #888; }
+  .frow-parts { overflow-x: auto; }
+
   @media (max-width: 700px) { body { padding: 18px 14px; } .lcdcell { width: 100%; } }
 </style>
 </head>
@@ -290,6 +324,7 @@
   <button class="btn" id="back" title="disconnect and go back to the rack">← rack</button>
   <button class="btn" id="recheck" title="ask every synth whether it's connected">↻ check again</button>
   <span id="synthname"></span>
+  <div class="seg" id="modes" hidden></div>
   <div id="status">starting…</div>
   <button class="btn" id="libtoggle" title="l — backups, program names, synth setup">setup</button>
 </div>

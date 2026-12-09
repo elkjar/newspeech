@@ -58,7 +58,7 @@ async function listDevices() {
   for (const f of files) {
     try {
       const d = JSON.parse(await fs.readFile(path.join(dir, f), "utf8"));
-      out.push({ id: d.id, name: d.name, transport: d.transport });
+      out.push({ id: d.id, name: d.name, transport: d.transport, ...Object.fromEntries(["folder", "modeOf", "portsOf", "modeLabel", "panelMode"].filter((k) => d[k] != null).map((k) => [k, d[k]])) });
     } catch (e) { out.push({ id: f.replace(/\.json$/, ""), name: f, error: String(e.message) }); }
   }
   return out;

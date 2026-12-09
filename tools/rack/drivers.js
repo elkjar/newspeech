@@ -276,6 +276,11 @@ function rolandDriver(schema, midi, getChannel, prefs) {
 
   // packages: several params the synth only accepts together (D-110 partial reserve)
   const pkgFor = (p) => Object.values(R.packages || {}).find((k) => k.block === p.block && p.offset >= k.offset && p.offset < k.offset + k.size);
+  // a package goes out once after every param edited in the same pass has landed in the
+  // mirror (a JV part's patch group + ID + number: sent one at a time, the part would load
+  // two wrong patches on the way)
+  const pkgQueue = new Set();
+  const flushPkgs = () => { for (const k of pkgQueue) { const b = blockOf.get(k.block); dt1(b.at + k.offset, bytesOf(b).slice(k.offset, k.offset + k.size)); } pkgQueue.clear(); };
 
   return {
     sendParam(p, v) {
@@ -291,8 +296,8 @@ function rolandDriver(schema, midi, getChannel, prefs) {
         return dt1(toInt(R.liveName.address), data.slice(first, first + R.liveName.size));
       }
       const pk = pkgFor(p);
-      const [o, n] = pk ? [pk.offset, pk.size] : [p.offset, width(p)];
-      dt1(b.at + o, data.slice(o, o + n));
+      if (pk) { if (!pkgQueue.size) queueMicrotask(flushPkgs); pkgQueue.add(pk); return; }
+      dt1(b.at + p.offset, data.slice(p.offset, p.offset + width(p)));
     },
     sendPatch(values) {
       for (const b of patchBlocks) {

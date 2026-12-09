@@ -39,6 +39,15 @@ const register = (key, ctl) => { (registry.get(key) || registry.set(key, new Set
 
 // per-synth MIDI channel; a schema can set its factory default (D-110 part 1 = ch 2)
 const channel = () => Number(lsGet(`${schema.id}.ch`, String(schema.defaultChannel ?? 1))) - 1;
+// units with two pages (JV-1080 patch / performance): the second device names the first
+// in modeOf, shares its MIDI ports (portsOf) and only the first shows in the rack
+const devOf = (id) => devices.find((d) => d.id === id);
+const portId = (id) => devOf(id)?.portsOf || id;
+const baseOf = (id) => devOf(id)?.modeOf || id;
+const family = (id) => devices.filter((d) => d.id === baseOf(id) || d.modeOf === baseOf(id));
+const lastMode = (id) => { const m = lsGet(`${baseOf(id)}.mode`, ""); return family(id).some((d) => d.id === m) ? m : id; };
+// performance pages: the part the test note, keyboard in and save instrument use
+let selPart = 1, selectPart = () => {};
 const status = (msg, err = false) => { const s = $("#status"); s.textContent = msg; s.classList.toggle("err", err); };
 
 // ---------- formatting ----------
@@ -77,6 +86,12 @@ const end = () => { if (gestureBefore) commitUndo(gestureBefore); gestureBefore 
 
 function setValue(p, v, { send = true, from = "ui" } = {}) {
   v = clamp(p, v);
+  // params that share a budget (JV voice reserves: 64 across the 16 parts) — the unit
+  // refuses an edit past it, so the control stops there instead
+  if (p.sum && from === "ui") {
+    const others = schema.params.reduce((t, q) => t + (q.sum === p.sum && q !== p ? values[q.key] || 0 : 0), 0);
+    v = Math.max(p.min, Math.min(v, schema.sums[p.sum] - others));
+  }
   values[p.key] = v;
   const changed = saved[p.key] != null && saved[p.key] !== v;
   for (const c of registry.get(p.key) || []) {
@@ -174,15 +189,59 @@ function renderFaceplate() {
   const root = $("#face"); root.replaceChildren();
   for (const row of layout.rows) {
     const rowEl = h("div", { class: `frow frow-${row.id}` });
-    for (const g of row.groups) rowEl.append(renderGroup(g));
+    if (row.parts) rowEl.append(renderParts(row));
+    else for (const g of row.groups) rowEl.append(renderGroup(g));
     root.append(rowEl);
   }
+}
+
+// a multitimbral unit's parts as a table: one line per part, the row's controls are
+// templates over {n}. Clicking a line selects that part — the test note, keyboard in and
+// save instrument then use its channel
+function renderParts(row) {
+  const n = schema.partCount || 16;
+  const lines = [];
+  const head = h("div", { class: "phead" }, h("span", { class: "pcol col-part" }, "part"),
+    ...row.controls.map((c) => h("span", { class: `pcol col-${c.col || "k"}` }, c.label)));
+  const body = h("div", { class: "pbody" });
+  for (let i = 1; i <= n; i++) {
+    const sub = (k) => k.replace("{n}", i);
+    const line = renderGroup({ part: i, controls: row.controls.map((c) => ({ ...c, k: c.k && sub(c.k), keys: c.keys?.map(sub) })) });
+    lines.push(line); body.append(line);
+  }
+  const mark = () => lines.forEach((l, i) => l.classList.toggle("sel", i + 1 === selPart));
+  selectPart = (i) => { if (i === selPart) return; selPart = i; lsSet(`${schema.id}.part`, String(i)); mark(); };
+  mark();
+  // budget shared by every part (voice reserves): the running total in the legend
+  const total = h("span", { class: "ptotal" });
+  const sums = Object.entries(schema.sums || {});
+  for (const [name, max] of sums) {
+    const ps = schema.params.filter((p) => p.sum === name);
+    const draw = () => { const t = ps.reduce((a, p) => a + (values[p.key] || 0), 0); total.textContent = ` · ${t} of ${max} voices reserved`; };
+    ps.forEach((p) => register(p.key, { update: draw }));
+    draw();
+  }
+  return h("fieldset", { class: "grp parts" }, h("legend", {}, row.title || "parts", total), head, body);
+}
+
+// the unit's other page's program names (the JV patch page reads them): { "bank-prog": name }
+function patchNames() { try { return JSON.parse(lsGet(`${baseOf(schema.id)}.names`, "{}")); } catch { return {}; } }
+// a part's patch as the schema's bank list knows it (null bank = card / expansion number)
+function partPatch(n) {
+  const list = (n === schema.rhythmPart ? schema.rhythmBanks : schema.patchBanks) || [];
+  const num = values[`p${n}Number`], b = list.find((x) => x.group === values[`p${n}Group`] && x.id === values[`p${n}GroupId`]) || null;
+  const name = b?.namesFrom != null ? patchNames()[`${b.namesFrom}-${num}`] : null;
+  return { list, b, num, name, label: b ? `${b.label} · ${String(num + 1).padStart(3, "0")}` : `#${String(num + 1).padStart(3, "0")}` };
 }
 
 // a bordered group: legend in the border, one cell per control, label under each
 function renderGroup(g) {
   const cells = h("div", { class: "cells" });
-  const el = h("fieldset", { class: "grp" }, h("legend", {}, g.title), cells);
+  const el = g.part
+    ? h("div", { class: "partrow", "data-part": g.part, onpointerdown: () => selectPart(g.part) },
+      h("button", { class: "pnum", title: g.part === schema.rhythmPart ? "part 10 — rhythm (drum kit)" : `part ${g.part} — click to play it` },
+        String(g.part).padStart(2, "0"), g.part === schema.rhythmPart ? h("i", {}, "rhy") : null), cells)
+    : h("fieldset", { class: "grp" }, h("legend", {}, g.title), cells);
 
   const opts = g.select?.options || [{ label: "", vars: {} }];
   // select.shared links every group with the same id (the JV's tone 1–4)
@@ -201,7 +260,7 @@ function renderGroup(g) {
   const groupParams = () => g.controls.flatMap((c) => !c.k && !c.keys ? [] : c.keys ? c.keys.flatMap(resolve)
     : c.count ? stepKeys(c).flatMap(resolve) : resolve(c.k));
 
-  el.append(h("div", { class: "grptools" },
+  if (!g.part) el.append(h("div", { class: "grptools" },
     h("button", { title: "randomize this group (the copy selected)", onclick: () => randomize(groupParams()) }, "rand"),
     h("button", { title: "nudge this group by the mutate amount", onclick: () => randomize(groupParams(), mutateAmount()) }, "mut")));
 
@@ -209,12 +268,14 @@ function renderGroup(g) {
     unbind.forEach((u) => u()); unbind = [];
     cells.replaceChildren();
     for (const c of g.controls) {
-      if (c.only && !c.only.includes(current)) { cells.append(offCell(c)); continue; }
-      if (c.as === "select") { cells.append(selectCell()); continue; }
-      if (c.as === "env") { cells.append(envCell(c, c.keys.map((k) => resolve(k)[0]).filter(Boolean))); continue; }
-      if (c.as === "steps") { cells.append(stepsCell(c, stepKeys(c).map((k) => resolve(k)[0]).filter(Boolean))); continue; }
+      const add = (node) => { if (c.col) node.classList.add(`col-${c.col}`); cells.append(node); };
+      if (c.only && !c.only.includes(current)) { add(offCell(c)); continue; }
+      if (c.as === "select") { add(selectCell()); continue; }
+      if (c.as === "env") { add(envCell(c, c.keys.map((k) => resolve(k)[0]).filter(Boolean))); continue; }
+      if (c.as === "steps") { add(stepsCell(c, stepKeys(c).map((k) => resolve(k)[0]).filter(Boolean))); continue; }
+      if (c.as === "patch") { add(patchCell(c, c.keys.map((k) => resolve(k)[0]).filter(Boolean))); continue; }
       const ps = resolve(c.k);
-      if (ps.length) cells.append(control(c, ps));
+      if (ps.length) add(control(c, ps));
     }
   }
 
@@ -273,9 +334,43 @@ function renderGroup(g) {
         unbind.push(register(k, { update: () => { sel.replaceChildren(...optionList()); sel.value = values[p.key]; } }));
       return bindAll(ps, { update: (v) => { sel.value = v; }, changed: (on) => cell.classList.toggle("changed", on), flash: () => flash(cell) }, cell);
     }
-    const k = createKnob({ label: c.label, fmt, onBegin: begin, onChange: write, onEnd: end, onReset: reset, onHover: showLast });
+    const k = createKnob({ label: c.label, fmt, onBegin: begin, onChange: write, onEnd: end, onReset: reset, onHover: showLast,
+      ...(g.part ? { size: 30, showValue: true } : {}) });
     k.setParam(p);
     return bindAll(ps, { update: k.set, changed: k.setChanged, flash: k.flash }, k.el);
+  }
+
+  // a part's patch: bank + patch pickers over the part's patch group, group ID and number
+  // (the driver sends the three together). Names come from the unit's patch page.
+  function patchCell(c, ps) {
+    const [gp, ip, np] = ps;
+    const bankSel = h("select", { class: "box pbank", title: "bank" });
+    const progSel = h("select", { class: "box pprog", title: "patch" });
+    const cell = h("div", { class: "cell patchcell" }, h("div", { class: "patchpick" }, bankSel, progSel), h("span", { class: "clabel" }, c.label));
+    let shown = null;
+    const draw = () => {
+      const { list, b } = partPatch(g.part), bi = b ? list.indexOf(b) : -1;
+      const key = `${bi}|${values[gp.key]}|${values[ip.key]}`;
+      if (key !== shown) { // the lists only change with the bank
+        shown = key;
+        const other = `${String(gp.options?.[values[gp.key] - gp.min] ?? "?").toLowerCase()} ${values[ip.key]}`;
+        bankSel.replaceChildren(...list.map((x, i) => new Option(x.label, i)), ...(bi < 0 ? [new Option(other, -1)] : []));
+        const nm = b?.namesFrom != null ? patchNames() : {};
+        const count = b?.count ?? np.max + 1;
+        progSel.replaceChildren(...Array.from({ length: count }, (_, k) => new Option(`${String(k + 1).padStart(3, "0")}  ${b ? nm[`${b.namesFrom}-${k}`] ?? "" : ""}`.trimEnd(), k)));
+      }
+      bankSel.value = String(bi); progSel.value = String(values[np.key]);
+    };
+    bankSel.onchange = () => {
+      const { list } = partPatch(g.part), b = list[Number(bankSel.value)];
+      if (!b) return;
+      begin(); setValue(gp, b.group); setValue(ip, b.id); setValue(np, Math.min(values[np.key] ?? 0, b.count - 1)); end();
+    };
+    progSel.onchange = () => { begin(); setValue(np, Number(progSel.value)); end(); };
+    const changed = () => cell.classList.toggle("changed", ps.some((p) => saved[p.key] != null && saved[p.key] !== values[p.key]));
+    for (const p of ps) unbind.push(register(p.key, { update: draw, changed, flash: () => flash(cell) }));
+    draw(); changed();
+    return cell;
   }
 
   // register each shown param (display follows the first); update now
@@ -368,7 +463,7 @@ async function getFromSynth() {
 
 // test notes go to the editor channel, unless the schema names a param holding a part's receive
 // channel (U-110: ch 16 is control-only, part 1 listens on its own RCV CH)
-const noteChannel = () => { const k = schema.noteChannelParam; return k && values[k] != null ? values[k] : channel(); };
+const noteChannel = () => { const k = schema.noteChannelParam?.replace("{part}", selPart); return k && values[k] != null ? values[k] : channel(); };
 // polyphonic: one entry per source (a computer key, or "hold" for space / the hold button), each
 // remembering the channel + note it started with so an octave or channel change mid-hold still
 // releases the right note
@@ -429,7 +524,7 @@ function syncPad() {
 // ---------- setup ----------
 function fillPorts() {
   if (!midi.access) return;
-  const want = midi.savedPorts(schema.id);
+  const want = midi.savedPorts(portId(schema.id));
   const fillSel = (sel, ports, id) => {
     sel.replaceChildren(h("option", { value: "" }, "—"), ...ports.map((p) => h("option", { value: p.id }, p.name)));
     sel.value = ports.some((p) => p.id === id) ? id : "";
@@ -454,6 +549,8 @@ async function selectDevice(id) {
   // takeover units (Hedra): edit's last sound comes back, and connecting pushes it
   if (schema.takeover) try { Object.assign(values, JSON.parse(lsGet(`${schema.id}.live`, "{}"))); } catch {}
   saved = {}; undo = []; redo = [];
+  selPart = Math.max(1, Math.min(schema.partCount || 1, Number(lsGet(`${schema.id}.part`, "1")) || 1));
+  renderModes();
   $("#ch").value = channel() + 1;
   $("#pname").hidden = !nameParams().length;
   $("#hold").closest(".cell").hidden = !!schema.noNotes; // effects pedals: no test note
@@ -736,7 +833,7 @@ async function renderRack({ force = false } = {}) {
   $("#synthname").textContent = "";
   const shelved = shelf();
   renderShelf(shelved);
-  const cards = await Promise.all(rackOrder().filter((d) => !shelved.includes(d.id)).map(async (d) => {
+  const cards = await Promise.all(rackOrder().filter((d) => !shelved.includes(d.id) && !d.modeOf).map(async (d) => {
     const ports = midi.access ? midi.savedPorts(d.id) : {};
     const outName = midi.access && midi.access.outputs.get(ports.out)?.name;
     const inName = midi.access && midi.access.inputs.get(ports.in)?.name;
@@ -748,8 +845,8 @@ async function renderRack({ force = false } = {}) {
     const supported = TRANSPORTS.includes(d.transport);
     const cabled = outName && (inName || OUT_ONLY.includes(d.transport)); // pedals that can't be read need MIDI out only
     const state = h("div", { class: "rstate" }, !supported ? "driver coming" : cabled ? h("span", { class: "dots" }, "checking") : "ports not set");
-    const go = h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); startConnect(d.id); } }, "connect");
-    const card = h("fieldset", { class: `grp rackcard${!supported ? " pending" : cabled ? " waiting" : ""}`, draggable: "true", "data-id": d.id, onclick: () => (card.classList.contains("online") || card.classList.contains("untested")) && startConnect(d.id) },
+    const go = h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); startConnect(lastMode(d.id)); } }, "connect");
+    const card = h("fieldset", { class: `grp rackcard${!supported ? " pending" : cabled ? " waiting" : ""}`, draggable: "true", "data-id": d.id, onclick: () => (card.classList.contains("online") || card.classList.contains("untested")) && startConnect(lastMode(d.id)) },
       h("legend", {}, h("span", { class: "rdot" }), d.name),
       await art(d.id),
       h("div", { class: "rinfo" }, state,
@@ -897,7 +994,32 @@ function identButton(c, sch, drv) {
   return b;
 }
 
-async function startConnect(id, { auto = true } = {}) {
+// patch / performance: one button per page of the unit. Switching puts the unit in that
+// mode too (its panel-mode param), so what the page edits is what you hear
+function renderModes() {
+  const fam = family(schema.id);
+  $("#modes").hidden = fam.length < 2;
+  $("#modes").replaceChildren(...fam.map((d) => h("button", { class: d.id === schema.id ? "on" : "",
+    title: d.id === schema.id ? `editing the ${d.modeLabel || d.name}` : `put the ${schema.name.replace(/ performance$/i, "")} in ${d.modeLabel || d.name} mode and edit that`,
+    onclick: () => switchMode(d.id) }, d.modeLabel || d.name)));
+}
+async function switchMode(id) {
+  if (id === schema.id || connecting) return;
+  const target = devOf(id), mp = byKey.get(schema.modeParam || "sysPanelMode");
+  allNotesOff();
+  if (mp && target?.panelMode != null && driver) {
+    driver.sendParam(mp, target.panelMode);
+    await new Promise((r) => setTimeout(r, midi.drainMs() + 250)); // the JV reloads its sound
+  }
+  lsSet(`${baseOf(id)}.mode`, id);
+  startConnect(id, { follow: false });
+}
+
+// opened from the rack, a page follows the mode the unit is in (JV left in performance → the
+// performance page); the mode buttons switch the unit instead
+let followMode = true;
+async function startConnect(id, { auto = true, follow = true } = {}) {
+  followMode = follow;
   probing++; // stop any rack checks in flight
   await selectDevice(id);
   setView("connect");
@@ -921,7 +1043,7 @@ function progress(done, total, label) {
   bar.querySelector(".plabel").textContent = label || "";
 }
 
-let connecting = false;
+let connecting = false, modeWarning = "";
 async function runConnect() {
   if (connecting) return; connecting = true;
   $("#csteps").replaceChildren(); $("#ctrouble").hidden = true; $("#connect-retry").hidden = true; progress(0, 0);
@@ -943,6 +1065,21 @@ async function runConnect() {
       saved = { ...v }; applyAll(v, { send: false });
       rememberProbe(schema.id, true);
       s1.ok(`${schema.name} is answering${nameParams().length ? ` — “${nameString()}” in the edit buffer` : ""}`);
+      // the unit is in another page's mode: open that page (once), or say edits won't be heard
+      const mp = byKey.get(schema.modeParam || "sysPanelMode"), unitMode = mp && v[mp.key];
+      if (schema.panelMode != null && unitMode != null && unitMode !== schema.panelMode) {
+        const other = family(schema.id).find((d) => d.panelMode === unitMode), modeName = String(fmt(mp, unitMode)).toLowerCase();
+        if (other && followMode) {
+          step(`the ${devOf(baseOf(schema.id))?.name ?? schema.name} is in ${modeName} mode — opening the ${other.modeLabel || other.name} page`).ok();
+          lsSet(`${baseOf(other.id)}.mode`, other.id);
+          setTimeout(() => startConnect(other.id, { follow: false }), 0);
+          return;
+        }
+        modeWarning = `the unit is in ${modeName} mode — edits here aren't heard until it's switched (buttons at the top)`;
+      } else modeWarning = "";
+      // the channel this page sends program changes on lives in the unit (JV Control Channel)
+      const cp = schema.channelParam && v[schema.channelParam];
+      if (cp != null && cp < 16) { lsSet(`${schema.id}.ch`, String(cp + 1)); $("#ch").value = cp + 1; }
     } catch (e) {
       rememberProbe(schema.id, false);
       s1.err(`no answer from the ${schema.name} (${e.message})`);
@@ -987,7 +1124,8 @@ async function runConnect() {
     // 3 — in
     pickBank = null; renderProgramControls(); renderName();
     setView("edit");
-    status(`connected · ${nameString() ? `“${nameString()}”` : schema.name}`);
+    if (modeWarning) status(modeWarning, true);
+    else status(`connected · ${nameString() ? `“${nameString()}”` : schema.name}`);
   } finally { connecting = false; }
 }
 
@@ -1195,11 +1333,19 @@ const folderOf = (id) => { const d = devices.find((x) => x.id === id); return d?
 const ROLES = ["drum", "bass", "lead", "pad", "texture"];
 let sqRole = lsGet("seq.role", "lead"), sqSeq = 0;
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-const presetName = () => nameString() || (navBanks().length ? slotName(cur.bank, cur.prog) : "");
+const presetName = () => schema.partCount ? partPatch(selPart).name || `part ${selPart}`
+  : nameString() || (navBanks().length ? slotName(cur.bank, cur.prog) : "");
 
 // what the instrument file will hold, and why the program might be left out
 function instrumentDraft() {
   const ch = noteChannel();
+  // a performance part: the part's channel, and its patch called up there (bank select + PC)
+  if (schema.partCount) {
+    const pp = partPatch(selPart), label = $("#sq-name").value.trim();
+    const pointer = pp.b && pp.num < 128 ? { ch, msb: pp.b.msb ?? null, lsb: pp.b.lsb ?? null, program: pp.num } : null;
+    return { label, id: slug(label), port: midi.output?.name || null, ch, pointer, part: selPart, what: `${pp.label}${pp.name ? ` ${pp.name}` : ""}`,
+      rxpc: values[`p${selPart}RxPC`] === 1, why: pointer ? null : "part" };
+  }
   const p = navBanks().length ? driver.pointer?.(cur.bank, cur.prog) ?? null : null;
   const usable = p && p.ch === ch;
   const label = $("#sq-name").value.trim();
@@ -1212,7 +1358,7 @@ function instrumentDraft() {
 
 function openInstrument() {
   if (!midi.output) return status("pick the synth's MIDI out first — the instrument plays on that port", true);
-  $("#sq-name").value = [schema.name, presetName()].filter(Boolean).join(" - ");
+  $("#sq-name").value = [devOf(baseOf(schema.id))?.name ?? schema.name, presetName()].filter(Boolean).join(" - ");
   $("#sq-roles").replaceChildren(...ROLES.map((r) => h("button", { "data-r": r, onclick: () => { sqRole = r; describeInstrument(); } }, r)));
   $("#seqdlg").showModal();
   describeInstrument();
@@ -1227,11 +1373,14 @@ async function describeInstrument() {
   if (d.pointer) {
     const { msb, lsb, program } = d.pointer;
     const bank = msb != null && lsb != null ? `bank ${msb}/${lsb} · ` : msb != null ? `bank ${msb} · ` : lsb != null ? `bank lsb ${lsb} · ` : "";
-    msg.append("Picking it on a track calls up ", h("b", {}, slotName(cur.bank, cur.prog)), ` (${bank}program change ${program}). `);
-    const dirty = Object.keys(saved).length && schema.params.some((p) => saved[p.key] !== values[p.key]);
+    msg.append("Picking it on a track calls up ", h("b", {}, d.what ?? slotName(cur.bank, cur.prog)), d.part ? ` on part ${d.part}` : "", ` (${bank}program change ${program}). `);
+    if (d.part && !d.rxpc) msg.append("Part ", String(d.part), "'s receive program change (pc) is off, so the JV ignores that — turn it on in the part's row and store the performance. ");
+    if (d.part) msg.append("The JV has to be in performance mode with this performance loaded. ");
+    const dirty = !d.part && Object.keys(saved).length && schema.params.some((p) => saved[p.key] !== values[p.key]);
     if (dirty && driver.writeProgram) msg.append("Your edits aren't stored on the synth yet: store them to that slot, or Sequence calls up the stored version. ");
   } else if (d.why === "none") msg.append("This unit has no programs edit can pick, so Sequence plays it as it's set. ");
   else if (d.why === "channel") msg.append("Its programs change on a different channel from its notes, so Sequence plays it without calling a program up. ");
+  else if (d.why === "part") msg.append(`Part ${d.part}'s patch is on a card or expansion board Sequence can't call up, so it plays whatever the part has loaded. `);
   else msg.append("Sequence can't call up this unit's programs (it doesn't use plain bank select + program change), so it plays whatever is loaded. ");
   if (!d.id) return;
   try {
@@ -1403,7 +1552,7 @@ function openSetup() { $("#setup").hidden = false; }
 function closeSetup() { $("#setup").hidden = true; }
 
 function usePorts() {
-  midi.usePorts(schema.id, $("#in").value, $("#out").value);
+  midi.usePorts(portId(schema.id), $("#in").value, $("#out").value);
   telemetry();
 }
 

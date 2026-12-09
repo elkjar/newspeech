@@ -1,0 +1,238 @@
+{
+  "comment": "Performance page. The parts row is a table: one line per part, its controls are templates over {n} (1-16). Patch = bank + patch pickers writing the part's patch group, group ID and number together (one DT1). Effects follow the patch page's groups, plus EFX source.",
+  "rows": [
+    {
+      "id": "perf",
+      "groups": [
+        {
+          "title": "keys \u00b7 tempo",
+          "controls": [
+            {
+              "k": "keyRangeSwitch",
+              "label": "key ranges",
+              "as": "toggle"
+            },
+            {
+              "k": "tempo",
+              "label": "tempo"
+            }
+          ]
+        },
+        {
+          "title": "efx",
+          "controls": [
+            {
+              "k": "efxSource",
+              "label": "source",
+              "as": "pick"
+            },
+            {
+              "k": "efxType",
+              "label": "type",
+              "as": "pick"
+            },
+            {
+              "k": "efxParam1",
+              "label": "p1"
+            },
+            {
+              "k": "efxParam2",
+              "label": "p2"
+            },
+            {
+              "k": "efxParam3",
+              "label": "p3"
+            },
+            {
+              "k": "efxLevel",
+              "label": "level"
+            },
+            {
+              "k": "efxChorusSend",
+              "label": "\u2192 chorus"
+            },
+            {
+              "k": "efxReverbSend",
+              "label": "\u2192 reverb"
+            },
+            {
+              "k": "efxOutput",
+              "label": "out",
+              "as": "seg",
+              "labels": [
+                "mix",
+                "out1",
+                "out2"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "chorus",
+          "controls": [
+            {
+              "k": "chorusLevel",
+              "label": "level"
+            },
+            {
+              "k": "chorusRate",
+              "label": "rate"
+            },
+            {
+              "k": "chorusDepth",
+              "label": "depth"
+            },
+            {
+              "k": "chorusPreDelay",
+              "label": "pre dly"
+            },
+            {
+              "k": "chorusFeedback",
+              "label": "feedback"
+            },
+            {
+              "k": "chorusOutput",
+              "label": "out",
+              "as": "seg",
+              "labels": [
+                "mix",
+                "rev",
+                "mix+rev"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "reverb",
+          "controls": [
+            {
+              "k": "reverbType",
+              "label": "type",
+              "as": "pick"
+            },
+            {
+              "k": "reverbLevel",
+              "label": "level"
+            },
+            {
+              "k": "reverbTime",
+              "label": "time"
+            },
+            {
+              "k": "reverbHfDamp",
+              "label": "hf damp",
+              "as": "pick"
+            },
+            {
+              "k": "reverbFeedback",
+              "label": "dly fbk"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "parts": true,
+      "title": "parts",
+      "controls": [
+        {
+          "k": "p{n}Rx",
+          "label": "on",
+          "as": "toggle",
+          "col": "rx"
+        },
+        {
+          "k": "p{n}Ch",
+          "label": "ch",
+          "as": "pick",
+          "col": "ch"
+        },
+        {
+          "keys": [
+            "p{n}Group",
+            "p{n}GroupId",
+            "p{n}Number"
+          ],
+          "label": "patch",
+          "as": "patch",
+          "col": "patch"
+        },
+        {
+          "k": "p{n}Level",
+          "label": "level",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Pan",
+          "label": "pan",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Out",
+          "label": "out",
+          "as": "pick",
+          "col": "out"
+        },
+        {
+          "k": "p{n}OutLevel",
+          "label": "send",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Chorus",
+          "label": "chorus",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Reverb",
+          "label": "reverb",
+          "col": "k"
+        },
+        {
+          "k": "reserve{n}",
+          "label": "voices",
+          "col": "k"
+        },
+        {
+          "k": "p{n}KeyLo",
+          "label": "key lo",
+          "col": "k"
+        },
+        {
+          "k": "p{n}KeyHi",
+          "label": "key hi",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Coarse",
+          "label": "coarse",
+          "col": "k"
+        },
+        {
+          "k": "p{n}Fine",
+          "label": "fine",
+          "col": "k"
+        },
+        {
+          "k": "p{n}RxPC",
+          "label": "pc",
+          "as": "toggle",
+          "col": "rx"
+        },
+        {
+          "k": "p{n}RxVol",
+          "label": "vol",
+          "as": "toggle",
+          "col": "rx"
+        },
+        {
+          "k": "p{n}RxHold",
+          "label": "hold",
+          "as": "toggle",
+          "col": "rx"
+        }
+      ]
+    }
+  ]
+}

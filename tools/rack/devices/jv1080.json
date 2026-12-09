@@ -1,6 +1,8 @@
 {
   "id": "jv1080",
   "name": "Roland JV-1080",
+  "modeLabel": "patch",
+  "panelMode": 1,
   "transport": "roland",
   "source": "Roland JV-1080 Owner's Manual (1994; MIDI Implementation 'Version 1.00, July 9 1994', pp.130-155; waveform list pp.122-123; parameter chapters pp.44-72; EFX pp.84-99, 114-120), https://static.roland.com/assets/media/pdf/JV-1080_OM.pdf (scanned; read from 300 dpi page renders). Cross-checked: Roland JV-1010 Owner's Manual MIDI Implementation (https://static.roland.com/assets/media/pdf/JV-1010_OM.pdf; same patch-tone map, wave group IDs, and the EFX Parameter 1-12 slot map); audiocontrol-org/audiocontrol modules/sampler-devices/src/devices/jv1080 (header, checksum, system offsets, EFX type names only); Edisyn RolandJV880 (eclab/edisyn) for the JV-family request/dump pattern (JV-880 = model 46H, different map). Note: Roland's current 'JV-1080_Manual_eng02_W.pdf' is the Roland Cloud plug-in manual, not the hardware.",
   "roland": {

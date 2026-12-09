@@ -1,0 +1,8736 @@
+{
+  "id": "jv1080perf",
+  "name": "Roland JV-1080 Performance",
+  "modeOf": "jv1080",
+  "modeLabel": "performance",
+  "portsOf": "jv1080",
+  "panelMode": 0,
+  "transport": "roland",
+  "source": "Roland JV-1080 Owner's Manual (1994), MIDI Implementation pp.130-155: address map p.150, Performance common p.151, Performance part p.152, performance/rhythm bank select pp.133-134. Patch group / group ID meanings from the JV-1010 manual's Performance Part table (same family; not printed in the JV-1080 manual). EFX/chorus/reverb param definitions copied from jv1080.json (patch common), one byte later (EFX Source sits at 00 0C).",
+  "roland": {
+    "manufacturerId": [
+      65
+    ],
+    "modelId": [
+      106
+    ],
+    "defaultDeviceId": 16,
+    "commands": {
+      "RQ1": 17,
+      "DT1": 18
+    },
+    "addressBytes": 4,
+    "sizeBytes": 4,
+    "checksum": "Sum every byte after the command byte and before the checksum (the 4 address bytes plus all data bytes for DT1, or the 4 address + 4 size bytes for RQ1); checksum = (128 - (sum % 128)) % 128, i.e. the 7 low bits of address+data+checksum total 0. Manual examples: F0 41 10 6A 12 01 00 00 28 06 [51] F7; F0 41 10 6A 11 03 00 00 39 00 00 00 01 [43] F7; F0 41 10 6A 11 00 00 00 00 00 00 00 28 [58] F7.",
+    "messageFormat": {
+      "DT1": "F0 41 <dev> 6A 12 <a1 a2 a3 a4> <data...> <sum> F7",
+      "RQ1": "F0 41 <dev> 6A 11 <a1 a2 a3 a4> <s1 s2 s3 s4> <sum> F7 -- the JV answers with one or more DT1s containing only the valid data inside the requested range"
+    },
+    "addressing": "Addresses and sizes are 7-bit per byte (each byte 00-7F, carry at 128). Param address = block base + offset, where 'offset' in params is a linear byte index inside the block: address = base + [0, 0, offset >> 7, offset & 0x7F] with 7-bit carry. Only the tone blocks exceed 127 bytes: tone offset 128 (Reverb Send Level) is 7-bit '01 00', so tone 1's last byte is 03 00 11 00. Sizes are encoded the same way (129 = 00 00 01 01). In a DT1 carrying several bytes, data[i] is at linear offset start+i.",
+    "encodings": {
+      "nibble": "2 bytes, 4 bits each, most-significant nibble first: value = (b0 << 4) | b1; write [value >> 4, value & 0x0F]. Manual: 'data ABH is divided into 0AH and 0BH and sent in that order'.",
+      "bipolar": "stored offset-binary; display = value + valueOffset (e.g. 0-126 with valueOffset -63 -> -63..+63).",
+      "enum": "display = options[value - min]."
+    },
+    "blocks": {
+      "common": {
+        "base": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "size": 64,
+        "desc": "temporary performance: performance common"
+      },
+      "part1": {
+        "base": [
+          1,
+          0,
+          16,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 1 (01 00 10 00)"
+      },
+      "part2": {
+        "base": [
+          1,
+          0,
+          17,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 2 (01 00 11 00)"
+      },
+      "part3": {
+        "base": [
+          1,
+          0,
+          18,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 3 (01 00 12 00)"
+      },
+      "part4": {
+        "base": [
+          1,
+          0,
+          19,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 4 (01 00 13 00)"
+      },
+      "part5": {
+        "base": [
+          1,
+          0,
+          20,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 5 (01 00 14 00)"
+      },
+      "part6": {
+        "base": [
+          1,
+          0,
+          21,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 6 (01 00 15 00)"
+      },
+      "part7": {
+        "base": [
+          1,
+          0,
+          22,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 7 (01 00 16 00)"
+      },
+      "part8": {
+        "base": [
+          1,
+          0,
+          23,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 8 (01 00 17 00)"
+      },
+      "part9": {
+        "base": [
+          1,
+          0,
+          24,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 9 (01 00 18 00)"
+      },
+      "part10": {
+        "base": [
+          1,
+          0,
+          25,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 10 (01 00 19 00)"
+      },
+      "part11": {
+        "base": [
+          1,
+          0,
+          26,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 11 (01 00 1A 00)"
+      },
+      "part12": {
+        "base": [
+          1,
+          0,
+          27,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 12 (01 00 1B 00)"
+      },
+      "part13": {
+        "base": [
+          1,
+          0,
+          28,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 13 (01 00 1C 00)"
+      },
+      "part14": {
+        "base": [
+          1,
+          0,
+          29,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 14 (01 00 1D 00)"
+      },
+      "part15": {
+        "base": [
+          1,
+          0,
+          30,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 15 (01 00 1E 00)"
+      },
+      "part16": {
+        "base": [
+          1,
+          0,
+          31,
+          0
+        ],
+        "size": 19,
+        "desc": "temporary performance: part 16 (01 00 1F 00)"
+      },
+      "system": {
+        "base": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "size": 40,
+        "desc": "system common (global). Not part of a patch; exclude from patch send/randomize. Panel mode lives here."
+      }
+    },
+    "userPatchFirstByte": 16,
+    "userPatchNote": "User performance n (1-32) = [0x10, n-1, ...] with the temporary performance's layout: common at 10 nn 00 00 (64 bytes), part p at 10 nn (0F+p) 00 (19 bytes). Writing them is refused while UTILITY > PROTECT > Exclusive Protect is ON.",
+    "packages": {
+      "patch1": {
+        "block": "part1",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch2": {
+        "block": "part2",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch3": {
+        "block": "part3",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch4": {
+        "block": "part4",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch5": {
+        "block": "part5",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch6": {
+        "block": "part6",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch7": {
+        "block": "part7",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch8": {
+        "block": "part8",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch9": {
+        "block": "part9",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch10": {
+        "block": "part10",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch11": {
+        "block": "part11",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch12": {
+        "block": "part12",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch13": {
+        "block": "part13",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch14": {
+        "block": "part14",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch15": {
+        "block": "part15",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      },
+      "patch16": {
+        "block": "part16",
+        "offset": 2,
+        "size": 4,
+        "desc": "patch group + group ID + number go in one DT1, so the part never loads a half-changed patch address"
+      }
+    },
+    "notes": "PERFORMANCE MODE: the JV plays the temporary performance at 01 00 00 00 only when System Panel Mode (00 00 00 00) = 0. Each part's own sound is its patch, loaded into 02 0p 00 00 (part 10 = rhythm setup 02 09 00 00); edit doesn't open those here (the patch page edits patch mode's buffer). A performance is selected with bank select + program change on the System Control Channel: MSB 80 LSB 0 = USER, MSB 81 LSB 0 = PR-A, 81/1 = PR-B, MSB 82 = CARD, PC 0-31 (manual p.134). A part's patch is selected with bank select + program change on the part's channel when the part's Receive Program Change is ON (same bank table as patch mode, manual p.133). Only one EFX runs: EFX Source = PERFORM uses the performance's EFX settings, PART n uses that part's patch EFX. Voice reserves must add up to 64 or less. Same SysEx rules as the patch page: device ID = Unit # - 1, Rx.Exc ON, 20 ms between messages."
+  },
+  "gapMs": 20,
+  "defaultChannel": 16,
+  "noteOctaveBase": -1,
+  "noteChannelParam": "p{part}Ch",
+  "channelParam": "sysControlChannel",
+  "sums": {
+    "reserve": 64
+  },
+  "partCount": 16,
+  "patchBanks": [
+    {
+      "label": "user",
+      "group": 0,
+      "id": 1,
+      "count": 128,
+      "msb": 80,
+      "lsb": 0,
+      "namesFrom": 0
+    },
+    {
+      "label": "preset a",
+      "group": 0,
+      "id": 3,
+      "count": 128,
+      "msb": 81,
+      "lsb": 0,
+      "namesFrom": 1
+    },
+    {
+      "label": "preset b",
+      "group": 0,
+      "id": 4,
+      "count": 128,
+      "msb": 81,
+      "lsb": 1,
+      "namesFrom": 2
+    },
+    {
+      "label": "preset c",
+      "group": 0,
+      "id": 5,
+      "count": 128,
+      "msb": 81,
+      "lsb": 2,
+      "namesFrom": 3
+    },
+    {
+      "label": "preset d (gm)",
+      "group": 0,
+      "id": 6,
+      "count": 128,
+      "msb": 81,
+      "lsb": 3,
+      "namesFrom": 4
+    },
+    {
+      "label": "data card",
+      "group": 0,
+      "id": 2,
+      "count": 128,
+      "msb": 82,
+      "lsb": 0,
+      "namesFrom": 5
+    }
+  ],
+  "rhythmBanks": [
+    {
+      "label": "user",
+      "group": 0,
+      "id": 1,
+      "count": 2,
+      "msb": 80,
+      "lsb": 0
+    },
+    {
+      "label": "preset a",
+      "group": 0,
+      "id": 3,
+      "count": 2,
+      "msb": 81,
+      "lsb": 0
+    },
+    {
+      "label": "preset b",
+      "group": 0,
+      "id": 4,
+      "count": 2,
+      "msb": 81,
+      "lsb": 1
+    },
+    {
+      "label": "preset c",
+      "group": 0,
+      "id": 5,
+      "count": 2,
+      "msb": 81,
+      "lsb": 2
+    },
+    {
+      "label": "preset d (gm)",
+      "group": 0,
+      "id": 6,
+      "count": 2,
+      "msb": 81,
+      "lsb": 3
+    },
+    {
+      "label": "data card",
+      "group": 0,
+      "id": 2,
+      "count": 2,
+      "msb": 82,
+      "lsb": 0
+    }
+  ],
+  "rhythmPart": 10,
+  "params": [
+    {
+      "key": "name1",
+      "name": "Name Char 1",
+      "group": "name",
+      "block": "common",
+      "offset": 0,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name2",
+      "name": "Name Char 2",
+      "group": "name",
+      "block": "common",
+      "offset": 1,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name3",
+      "name": "Name Char 3",
+      "group": "name",
+      "block": "common",
+      "offset": 2,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name4",
+      "name": "Name Char 4",
+      "group": "name",
+      "block": "common",
+      "offset": 3,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name5",
+      "name": "Name Char 5",
+      "group": "name",
+      "block": "common",
+      "offset": 4,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name6",
+      "name": "Name Char 6",
+      "group": "name",
+      "block": "common",
+      "offset": 5,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name7",
+      "name": "Name Char 7",
+      "group": "name",
+      "block": "common",
+      "offset": 6,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name8",
+      "name": "Name Char 8",
+      "group": "name",
+      "block": "common",
+      "offset": 7,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name9",
+      "name": "Name Char 9",
+      "group": "name",
+      "block": "common",
+      "offset": 8,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name10",
+      "name": "Name Char 10",
+      "group": "name",
+      "block": "common",
+      "offset": 9,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name11",
+      "name": "Name Char 11",
+      "group": "name",
+      "block": "common",
+      "offset": 10,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "name12",
+      "name": "Name Char 12",
+      "group": "name",
+      "block": "common",
+      "offset": 11,
+      "size": 1,
+      "min": 32,
+      "max": 127,
+      "display": "ascii",
+      "note": "7-bit ASCII, space-padded"
+    },
+    {
+      "key": "efxSource",
+      "name": "EFX Source",
+      "group": "efx",
+      "block": "common",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "PERFORM",
+        "PART 1",
+        "PART 2",
+        "PART 3",
+        "PART 4",
+        "PART 5",
+        "PART 6",
+        "PART 7",
+        "PART 8",
+        "PART 9",
+        "PART 11",
+        "PART 12",
+        "PART 13",
+        "PART 14",
+        "PART 15",
+        "PART 16"
+      ],
+      "note": "which settings the one EFX unit uses: the performance's own (the controls below), or the EFX of the patch on that part. Part 10 (rhythm) can't be the source. Parts send to it with out = efx.",
+      "panel": "PERFORM > EFFECTS > EFX Source"
+    },
+    {
+      "key": "efxType",
+      "name": "EFX Type",
+      "group": "efx",
+      "block": "common",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 39,
+      "display": "enum",
+      "options": [
+        "1:STEREO-EQ",
+        "2:OVERDRIVE",
+        "3:DISTORTION",
+        "4:PHASER",
+        "5:SPECTRUM",
+        "6:ENHANCER",
+        "7:AUTO-WAH",
+        "8:ROTARY",
+        "9:COMPRESSOR",
+        "10:LIMITER",
+        "11:HEXA-CHORUS",
+        "12:TREMOLO-CHORUS",
+        "13:SPACE-D",
+        "14:STEREO-CHORUS",
+        "15:STEREO-FLANGER",
+        "16:STEP-FLANGER",
+        "17:STEREO-DELAY",
+        "18:MODULATION-DELAY",
+        "19:TRIPLE-TAP-DELAY",
+        "20:QUADRUPLE-TAP-DELAY",
+        "21:TIME-CONTROL-DELAY",
+        "22:2VOICE-PITCH-SHIFTER",
+        "23:FBK-PITCH-SHIFTER",
+        "24:REVERB",
+        "25:GATE-REVERB",
+        "26:OVERDRIVE->CHORUS",
+        "27:OVERDRIVE->FLANGER",
+        "28:OVERDRIVE->DELAY",
+        "29:DISTORTION->CHORUS",
+        "30:DISTORTION->FLANGER",
+        "31:DISTORTION->DELAY",
+        "32:ENHANCER->CHORUS",
+        "33:ENHANCER->FLANGER",
+        "34:ENHANCER->DELAY",
+        "35:CHORUS->DELAY",
+        "36:FLANGER->DELAY",
+        "37:CHORUS->FLANGER",
+        "38:CHORUS/DELAY",
+        "39:FLANGER/DELAY",
+        "40:CHORUS/FLANGER"
+      ],
+      "note": "Names/ranges of EFX Parameter 1-12 depend on type: see top-level efxTypes \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam1",
+      "name": "EFX Parameter 1",
+      "group": "efx",
+      "block": "common",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[0] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam2",
+      "name": "EFX Parameter 2",
+      "group": "efx",
+      "block": "common",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[1] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam3",
+      "name": "EFX Parameter 3",
+      "group": "efx",
+      "block": "common",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[2] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam4",
+      "name": "EFX Parameter 4",
+      "group": "efx",
+      "block": "common",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[3] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam5",
+      "name": "EFX Parameter 5",
+      "group": "efx",
+      "block": "common",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[4] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam6",
+      "name": "EFX Parameter 6",
+      "group": "efx",
+      "block": "common",
+      "offset": 19,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[5] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam7",
+      "name": "EFX Parameter 7",
+      "group": "efx",
+      "block": "common",
+      "offset": 20,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[6] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam8",
+      "name": "EFX Parameter 8",
+      "group": "efx",
+      "block": "common",
+      "offset": 21,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[7] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam9",
+      "name": "EFX Parameter 9",
+      "group": "efx",
+      "block": "common",
+      "offset": 22,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[8] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam10",
+      "name": "EFX Parameter 10",
+      "group": "efx",
+      "block": "common",
+      "offset": 23,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[9] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam11",
+      "name": "EFX Parameter 11",
+      "group": "efx",
+      "block": "common",
+      "offset": 24,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[10] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxParam12",
+      "name": "EFX Parameter 12",
+      "group": "efx",
+      "block": "common",
+      "offset": 25,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "meaning + valid range per efxTypes[efxType].params[11] \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxOutput",
+      "name": "EFX Output Assign",
+      "group": "efx",
+      "block": "common",
+      "offset": 26,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "OUTPUT1",
+        "OUTPUT2"
+      ],
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxLevel",
+      "name": "EFX Output Level",
+      "group": "efx",
+      "block": "common",
+      "offset": 27,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxChorusSend",
+      "name": "EFX Chorus Send Level",
+      "group": "efx",
+      "block": "common",
+      "offset": 28,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxReverbSend",
+      "name": "EFX Reverb Send Level",
+      "group": "efx",
+      "block": "common",
+      "offset": 29,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxCtrlSrc1",
+      "name": "EFX Control Source 1",
+      "group": "efx",
+      "block": "common",
+      "offset": 30,
+      "size": 1,
+      "min": 0,
+      "max": 10,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "SYS-CTRL1",
+        "SYS-CTRL2",
+        "MODULATION",
+        "BREATH",
+        "FOOT",
+        "VOLUME",
+        "PAN",
+        "EXPRESSION",
+        "BENDER",
+        "AFTERTOUCH"
+      ],
+      "note": "controls a type-predetermined EFX parameter \u2014 used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxCtrlDepth1",
+      "name": "EFX Control Depth 1",
+      "group": "efx",
+      "block": "common",
+      "offset": 31,
+      "size": 1,
+      "min": 0,
+      "max": 126,
+      "display": "bipolar",
+      "valueOffset": -63,
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxCtrlSrc2",
+      "name": "EFX Control Source 2",
+      "group": "efx",
+      "block": "common",
+      "offset": 32,
+      "size": 1,
+      "min": 0,
+      "max": 10,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "SYS-CTRL1",
+        "SYS-CTRL2",
+        "MODULATION",
+        "BREATH",
+        "FOOT",
+        "VOLUME",
+        "PAN",
+        "EXPRESSION",
+        "BENDER",
+        "AFTERTOUCH"
+      ],
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "efxCtrlDepth2",
+      "name": "EFX Control Depth 2",
+      "group": "efx",
+      "block": "common",
+      "offset": 33,
+      "size": 1,
+      "min": 0,
+      "max": 126,
+      "display": "bipolar",
+      "valueOffset": -63,
+      "note": "used when EFX source = PERFORM"
+    },
+    {
+      "key": "chorusLevel",
+      "name": "Chorus Level",
+      "group": "chorus",
+      "block": "common",
+      "offset": 34,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "chorusRate",
+      "name": "Chorus Rate",
+      "group": "chorus",
+      "block": "common",
+      "offset": 35,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "chorusDepth",
+      "name": "Chorus Depth",
+      "group": "chorus",
+      "block": "common",
+      "offset": 36,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "chorusPreDelay",
+      "name": "Chorus Pre Delay",
+      "group": "chorus",
+      "block": "common",
+      "offset": 37,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "chorusFeedback",
+      "name": "Chorus Feedback",
+      "group": "chorus",
+      "block": "common",
+      "offset": 38,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "chorusOutput",
+      "name": "Chorus Output Assign",
+      "group": "chorus",
+      "block": "common",
+      "offset": 39,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "REVERB",
+        "MIX+REV"
+      ]
+    },
+    {
+      "key": "reverbType",
+      "name": "Reverb Type",
+      "group": "reverb",
+      "block": "common",
+      "offset": 40,
+      "size": 1,
+      "min": 0,
+      "max": 7,
+      "display": "enum",
+      "options": [
+        "ROOM1",
+        "ROOM2",
+        "STAGE1",
+        "STAGE2",
+        "HALL1",
+        "HALL2",
+        "DELAY",
+        "PAN-DLY"
+      ]
+    },
+    {
+      "key": "reverbLevel",
+      "name": "Reverb Level",
+      "group": "reverb",
+      "block": "common",
+      "offset": 41,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "reverbTime",
+      "name": "Reverb Time",
+      "group": "reverb",
+      "block": "common",
+      "offset": 42,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "reverbHfDamp",
+      "name": "Reverb HF Damp",
+      "group": "reverb",
+      "block": "common",
+      "offset": 43,
+      "size": 1,
+      "min": 0,
+      "max": 17,
+      "display": "enum",
+      "options": [
+        "200",
+        "250",
+        "315",
+        "400",
+        "500",
+        "630",
+        "800",
+        "1000",
+        "1250",
+        "1600",
+        "2000",
+        "2500",
+        "3150",
+        "4000",
+        "5000",
+        "6300",
+        "8000",
+        "BYPASS"
+      ],
+      "note": "Hz"
+    },
+    {
+      "key": "reverbFeedback",
+      "name": "Reverb (Delay) Feedback",
+      "group": "reverb",
+      "block": "common",
+      "offset": 44,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "only audible for DELAY / PAN-DLY types"
+    },
+    {
+      "key": "tempo",
+      "name": "Default Tempo",
+      "group": "perf",
+      "block": "common",
+      "offset": 45,
+      "size": 2,
+      "min": 20,
+      "max": 250,
+      "display": "int",
+      "encoding": "nibble",
+      "note": "BPM for tempo-synced LFOs/delays when the clock source is INT; 2 nibbled bytes"
+    },
+    {
+      "key": "keyRangeSwitch",
+      "name": "Key Range Switch",
+      "group": "perf",
+      "block": "common",
+      "offset": 47,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: each part only plays inside its key lo-hi (splits and layers on one channel). OFF: the key ranges are ignored."
+    },
+    {
+      "key": "reserve1",
+      "name": "Part 1 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 48,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve2",
+      "name": "Part 2 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 49,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve3",
+      "name": "Part 3 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 50,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve4",
+      "name": "Part 4 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 51,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve5",
+      "name": "Part 5 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 52,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve6",
+      "name": "Part 6 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 53,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve7",
+      "name": "Part 7 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 54,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve8",
+      "name": "Part 8 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 55,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve9",
+      "name": "Part 9 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 56,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve10",
+      "name": "Part 10 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 57,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve11",
+      "name": "Part 11 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 58,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve12",
+      "name": "Part 12 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 59,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve13",
+      "name": "Part 13 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 60,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve14",
+      "name": "Part 14 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 61,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve15",
+      "name": "Part 15 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 62,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "reserve16",
+      "name": "Part 16 Voice Reserve",
+      "group": "reserve",
+      "block": "common",
+      "offset": 63,
+      "size": 1,
+      "min": 0,
+      "max": 64,
+      "display": "int",
+      "note": "voices kept for this part however busy the others get. All 16 together can't pass 64 (the JV refuses the edit, so the knob stops there).",
+      "norandom": true,
+      "sum": "reserve"
+    },
+    {
+      "key": "p1Rx",
+      "name": "Part 1 Receive",
+      "group": "part1",
+      "block": "part1",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p1Ch",
+      "name": "Part 1 MIDI Channel",
+      "group": "part1",
+      "block": "part1",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p1Group",
+      "name": "Part 1 Patch Group",
+      "group": "part1",
+      "block": "part1",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p1GroupId",
+      "name": "Part 1 Patch Group ID",
+      "group": "part1",
+      "block": "part1",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p1Number",
+      "name": "Part 1 Patch Number",
+      "group": "part1",
+      "block": "part1",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p1Level",
+      "name": "Part 1 Level",
+      "group": "part1",
+      "block": "part1",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p1Pan",
+      "name": "Part 1 Pan",
+      "group": "part1",
+      "block": "part1",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p1Coarse",
+      "name": "Part 1 Coarse Tune",
+      "group": "part1",
+      "block": "part1",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p1Fine",
+      "name": "Part 1 Fine Tune",
+      "group": "part1",
+      "block": "part1",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p1Out",
+      "name": "Part 1 Output Assign",
+      "group": "part1",
+      "block": "part1",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p1OutLevel",
+      "name": "Part 1 Output Level",
+      "group": "part1",
+      "block": "part1",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p1Chorus",
+      "name": "Part 1 Chorus Send",
+      "group": "part1",
+      "block": "part1",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p1Reverb",
+      "name": "Part 1 Reverb Send",
+      "group": "part1",
+      "block": "part1",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p1RxPC",
+      "name": "Part 1 Receive Program Change",
+      "group": "part1",
+      "block": "part1",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p1RxVol",
+      "name": "Part 1 Receive Volume",
+      "group": "part1",
+      "block": "part1",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p1RxHold",
+      "name": "Part 1 Receive Hold-1",
+      "group": "part1",
+      "block": "part1",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p1KeyLo",
+      "name": "Part 1 Key Range Lower",
+      "group": "part1",
+      "block": "part1",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p1KeyHi",
+      "name": "Part 1 Key Range Upper",
+      "group": "part1",
+      "block": "part1",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p2Rx",
+      "name": "Part 2 Receive",
+      "group": "part2",
+      "block": "part2",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p2Ch",
+      "name": "Part 2 MIDI Channel",
+      "group": "part2",
+      "block": "part2",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p2Group",
+      "name": "Part 2 Patch Group",
+      "group": "part2",
+      "block": "part2",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p2GroupId",
+      "name": "Part 2 Patch Group ID",
+      "group": "part2",
+      "block": "part2",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p2Number",
+      "name": "Part 2 Patch Number",
+      "group": "part2",
+      "block": "part2",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p2Level",
+      "name": "Part 2 Level",
+      "group": "part2",
+      "block": "part2",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p2Pan",
+      "name": "Part 2 Pan",
+      "group": "part2",
+      "block": "part2",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p2Coarse",
+      "name": "Part 2 Coarse Tune",
+      "group": "part2",
+      "block": "part2",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p2Fine",
+      "name": "Part 2 Fine Tune",
+      "group": "part2",
+      "block": "part2",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p2Out",
+      "name": "Part 2 Output Assign",
+      "group": "part2",
+      "block": "part2",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p2OutLevel",
+      "name": "Part 2 Output Level",
+      "group": "part2",
+      "block": "part2",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p2Chorus",
+      "name": "Part 2 Chorus Send",
+      "group": "part2",
+      "block": "part2",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p2Reverb",
+      "name": "Part 2 Reverb Send",
+      "group": "part2",
+      "block": "part2",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p2RxPC",
+      "name": "Part 2 Receive Program Change",
+      "group": "part2",
+      "block": "part2",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p2RxVol",
+      "name": "Part 2 Receive Volume",
+      "group": "part2",
+      "block": "part2",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p2RxHold",
+      "name": "Part 2 Receive Hold-1",
+      "group": "part2",
+      "block": "part2",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p2KeyLo",
+      "name": "Part 2 Key Range Lower",
+      "group": "part2",
+      "block": "part2",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p2KeyHi",
+      "name": "Part 2 Key Range Upper",
+      "group": "part2",
+      "block": "part2",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p3Rx",
+      "name": "Part 3 Receive",
+      "group": "part3",
+      "block": "part3",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p3Ch",
+      "name": "Part 3 MIDI Channel",
+      "group": "part3",
+      "block": "part3",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p3Group",
+      "name": "Part 3 Patch Group",
+      "group": "part3",
+      "block": "part3",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p3GroupId",
+      "name": "Part 3 Patch Group ID",
+      "group": "part3",
+      "block": "part3",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p3Number",
+      "name": "Part 3 Patch Number",
+      "group": "part3",
+      "block": "part3",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p3Level",
+      "name": "Part 3 Level",
+      "group": "part3",
+      "block": "part3",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p3Pan",
+      "name": "Part 3 Pan",
+      "group": "part3",
+      "block": "part3",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p3Coarse",
+      "name": "Part 3 Coarse Tune",
+      "group": "part3",
+      "block": "part3",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p3Fine",
+      "name": "Part 3 Fine Tune",
+      "group": "part3",
+      "block": "part3",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p3Out",
+      "name": "Part 3 Output Assign",
+      "group": "part3",
+      "block": "part3",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p3OutLevel",
+      "name": "Part 3 Output Level",
+      "group": "part3",
+      "block": "part3",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p3Chorus",
+      "name": "Part 3 Chorus Send",
+      "group": "part3",
+      "block": "part3",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p3Reverb",
+      "name": "Part 3 Reverb Send",
+      "group": "part3",
+      "block": "part3",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p3RxPC",
+      "name": "Part 3 Receive Program Change",
+      "group": "part3",
+      "block": "part3",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p3RxVol",
+      "name": "Part 3 Receive Volume",
+      "group": "part3",
+      "block": "part3",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p3RxHold",
+      "name": "Part 3 Receive Hold-1",
+      "group": "part3",
+      "block": "part3",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p3KeyLo",
+      "name": "Part 3 Key Range Lower",
+      "group": "part3",
+      "block": "part3",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p3KeyHi",
+      "name": "Part 3 Key Range Upper",
+      "group": "part3",
+      "block": "part3",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p4Rx",
+      "name": "Part 4 Receive",
+      "group": "part4",
+      "block": "part4",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p4Ch",
+      "name": "Part 4 MIDI Channel",
+      "group": "part4",
+      "block": "part4",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p4Group",
+      "name": "Part 4 Patch Group",
+      "group": "part4",
+      "block": "part4",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p4GroupId",
+      "name": "Part 4 Patch Group ID",
+      "group": "part4",
+      "block": "part4",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p4Number",
+      "name": "Part 4 Patch Number",
+      "group": "part4",
+      "block": "part4",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p4Level",
+      "name": "Part 4 Level",
+      "group": "part4",
+      "block": "part4",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p4Pan",
+      "name": "Part 4 Pan",
+      "group": "part4",
+      "block": "part4",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p4Coarse",
+      "name": "Part 4 Coarse Tune",
+      "group": "part4",
+      "block": "part4",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p4Fine",
+      "name": "Part 4 Fine Tune",
+      "group": "part4",
+      "block": "part4",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p4Out",
+      "name": "Part 4 Output Assign",
+      "group": "part4",
+      "block": "part4",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p4OutLevel",
+      "name": "Part 4 Output Level",
+      "group": "part4",
+      "block": "part4",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p4Chorus",
+      "name": "Part 4 Chorus Send",
+      "group": "part4",
+      "block": "part4",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p4Reverb",
+      "name": "Part 4 Reverb Send",
+      "group": "part4",
+      "block": "part4",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p4RxPC",
+      "name": "Part 4 Receive Program Change",
+      "group": "part4",
+      "block": "part4",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p4RxVol",
+      "name": "Part 4 Receive Volume",
+      "group": "part4",
+      "block": "part4",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p4RxHold",
+      "name": "Part 4 Receive Hold-1",
+      "group": "part4",
+      "block": "part4",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p4KeyLo",
+      "name": "Part 4 Key Range Lower",
+      "group": "part4",
+      "block": "part4",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p4KeyHi",
+      "name": "Part 4 Key Range Upper",
+      "group": "part4",
+      "block": "part4",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p5Rx",
+      "name": "Part 5 Receive",
+      "group": "part5",
+      "block": "part5",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p5Ch",
+      "name": "Part 5 MIDI Channel",
+      "group": "part5",
+      "block": "part5",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p5Group",
+      "name": "Part 5 Patch Group",
+      "group": "part5",
+      "block": "part5",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p5GroupId",
+      "name": "Part 5 Patch Group ID",
+      "group": "part5",
+      "block": "part5",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p5Number",
+      "name": "Part 5 Patch Number",
+      "group": "part5",
+      "block": "part5",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p5Level",
+      "name": "Part 5 Level",
+      "group": "part5",
+      "block": "part5",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p5Pan",
+      "name": "Part 5 Pan",
+      "group": "part5",
+      "block": "part5",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p5Coarse",
+      "name": "Part 5 Coarse Tune",
+      "group": "part5",
+      "block": "part5",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p5Fine",
+      "name": "Part 5 Fine Tune",
+      "group": "part5",
+      "block": "part5",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p5Out",
+      "name": "Part 5 Output Assign",
+      "group": "part5",
+      "block": "part5",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p5OutLevel",
+      "name": "Part 5 Output Level",
+      "group": "part5",
+      "block": "part5",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p5Chorus",
+      "name": "Part 5 Chorus Send",
+      "group": "part5",
+      "block": "part5",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p5Reverb",
+      "name": "Part 5 Reverb Send",
+      "group": "part5",
+      "block": "part5",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p5RxPC",
+      "name": "Part 5 Receive Program Change",
+      "group": "part5",
+      "block": "part5",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p5RxVol",
+      "name": "Part 5 Receive Volume",
+      "group": "part5",
+      "block": "part5",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p5RxHold",
+      "name": "Part 5 Receive Hold-1",
+      "group": "part5",
+      "block": "part5",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p5KeyLo",
+      "name": "Part 5 Key Range Lower",
+      "group": "part5",
+      "block": "part5",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p5KeyHi",
+      "name": "Part 5 Key Range Upper",
+      "group": "part5",
+      "block": "part5",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p6Rx",
+      "name": "Part 6 Receive",
+      "group": "part6",
+      "block": "part6",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p6Ch",
+      "name": "Part 6 MIDI Channel",
+      "group": "part6",
+      "block": "part6",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p6Group",
+      "name": "Part 6 Patch Group",
+      "group": "part6",
+      "block": "part6",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p6GroupId",
+      "name": "Part 6 Patch Group ID",
+      "group": "part6",
+      "block": "part6",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p6Number",
+      "name": "Part 6 Patch Number",
+      "group": "part6",
+      "block": "part6",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p6Level",
+      "name": "Part 6 Level",
+      "group": "part6",
+      "block": "part6",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p6Pan",
+      "name": "Part 6 Pan",
+      "group": "part6",
+      "block": "part6",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p6Coarse",
+      "name": "Part 6 Coarse Tune",
+      "group": "part6",
+      "block": "part6",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p6Fine",
+      "name": "Part 6 Fine Tune",
+      "group": "part6",
+      "block": "part6",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p6Out",
+      "name": "Part 6 Output Assign",
+      "group": "part6",
+      "block": "part6",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p6OutLevel",
+      "name": "Part 6 Output Level",
+      "group": "part6",
+      "block": "part6",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p6Chorus",
+      "name": "Part 6 Chorus Send",
+      "group": "part6",
+      "block": "part6",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p6Reverb",
+      "name": "Part 6 Reverb Send",
+      "group": "part6",
+      "block": "part6",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p6RxPC",
+      "name": "Part 6 Receive Program Change",
+      "group": "part6",
+      "block": "part6",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p6RxVol",
+      "name": "Part 6 Receive Volume",
+      "group": "part6",
+      "block": "part6",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p6RxHold",
+      "name": "Part 6 Receive Hold-1",
+      "group": "part6",
+      "block": "part6",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p6KeyLo",
+      "name": "Part 6 Key Range Lower",
+      "group": "part6",
+      "block": "part6",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p6KeyHi",
+      "name": "Part 6 Key Range Upper",
+      "group": "part6",
+      "block": "part6",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p7Rx",
+      "name": "Part 7 Receive",
+      "group": "part7",
+      "block": "part7",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p7Ch",
+      "name": "Part 7 MIDI Channel",
+      "group": "part7",
+      "block": "part7",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p7Group",
+      "name": "Part 7 Patch Group",
+      "group": "part7",
+      "block": "part7",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p7GroupId",
+      "name": "Part 7 Patch Group ID",
+      "group": "part7",
+      "block": "part7",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p7Number",
+      "name": "Part 7 Patch Number",
+      "group": "part7",
+      "block": "part7",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p7Level",
+      "name": "Part 7 Level",
+      "group": "part7",
+      "block": "part7",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p7Pan",
+      "name": "Part 7 Pan",
+      "group": "part7",
+      "block": "part7",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p7Coarse",
+      "name": "Part 7 Coarse Tune",
+      "group": "part7",
+      "block": "part7",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p7Fine",
+      "name": "Part 7 Fine Tune",
+      "group": "part7",
+      "block": "part7",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p7Out",
+      "name": "Part 7 Output Assign",
+      "group": "part7",
+      "block": "part7",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p7OutLevel",
+      "name": "Part 7 Output Level",
+      "group": "part7",
+      "block": "part7",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p7Chorus",
+      "name": "Part 7 Chorus Send",
+      "group": "part7",
+      "block": "part7",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p7Reverb",
+      "name": "Part 7 Reverb Send",
+      "group": "part7",
+      "block": "part7",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p7RxPC",
+      "name": "Part 7 Receive Program Change",
+      "group": "part7",
+      "block": "part7",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p7RxVol",
+      "name": "Part 7 Receive Volume",
+      "group": "part7",
+      "block": "part7",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p7RxHold",
+      "name": "Part 7 Receive Hold-1",
+      "group": "part7",
+      "block": "part7",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p7KeyLo",
+      "name": "Part 7 Key Range Lower",
+      "group": "part7",
+      "block": "part7",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p7KeyHi",
+      "name": "Part 7 Key Range Upper",
+      "group": "part7",
+      "block": "part7",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p8Rx",
+      "name": "Part 8 Receive",
+      "group": "part8",
+      "block": "part8",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p8Ch",
+      "name": "Part 8 MIDI Channel",
+      "group": "part8",
+      "block": "part8",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p8Group",
+      "name": "Part 8 Patch Group",
+      "group": "part8",
+      "block": "part8",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p8GroupId",
+      "name": "Part 8 Patch Group ID",
+      "group": "part8",
+      "block": "part8",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p8Number",
+      "name": "Part 8 Patch Number",
+      "group": "part8",
+      "block": "part8",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p8Level",
+      "name": "Part 8 Level",
+      "group": "part8",
+      "block": "part8",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p8Pan",
+      "name": "Part 8 Pan",
+      "group": "part8",
+      "block": "part8",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p8Coarse",
+      "name": "Part 8 Coarse Tune",
+      "group": "part8",
+      "block": "part8",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p8Fine",
+      "name": "Part 8 Fine Tune",
+      "group": "part8",
+      "block": "part8",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p8Out",
+      "name": "Part 8 Output Assign",
+      "group": "part8",
+      "block": "part8",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p8OutLevel",
+      "name": "Part 8 Output Level",
+      "group": "part8",
+      "block": "part8",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p8Chorus",
+      "name": "Part 8 Chorus Send",
+      "group": "part8",
+      "block": "part8",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p8Reverb",
+      "name": "Part 8 Reverb Send",
+      "group": "part8",
+      "block": "part8",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p8RxPC",
+      "name": "Part 8 Receive Program Change",
+      "group": "part8",
+      "block": "part8",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p8RxVol",
+      "name": "Part 8 Receive Volume",
+      "group": "part8",
+      "block": "part8",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p8RxHold",
+      "name": "Part 8 Receive Hold-1",
+      "group": "part8",
+      "block": "part8",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p8KeyLo",
+      "name": "Part 8 Key Range Lower",
+      "group": "part8",
+      "block": "part8",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p8KeyHi",
+      "name": "Part 8 Key Range Upper",
+      "group": "part8",
+      "block": "part8",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p9Rx",
+      "name": "Part 9 Receive",
+      "group": "part9",
+      "block": "part9",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p9Ch",
+      "name": "Part 9 MIDI Channel",
+      "group": "part9",
+      "block": "part9",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p9Group",
+      "name": "Part 9 Patch Group",
+      "group": "part9",
+      "block": "part9",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p9GroupId",
+      "name": "Part 9 Patch Group ID",
+      "group": "part9",
+      "block": "part9",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p9Number",
+      "name": "Part 9 Patch Number",
+      "group": "part9",
+      "block": "part9",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p9Level",
+      "name": "Part 9 Level",
+      "group": "part9",
+      "block": "part9",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p9Pan",
+      "name": "Part 9 Pan",
+      "group": "part9",
+      "block": "part9",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p9Coarse",
+      "name": "Part 9 Coarse Tune",
+      "group": "part9",
+      "block": "part9",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p9Fine",
+      "name": "Part 9 Fine Tune",
+      "group": "part9",
+      "block": "part9",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p9Out",
+      "name": "Part 9 Output Assign",
+      "group": "part9",
+      "block": "part9",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p9OutLevel",
+      "name": "Part 9 Output Level",
+      "group": "part9",
+      "block": "part9",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p9Chorus",
+      "name": "Part 9 Chorus Send",
+      "group": "part9",
+      "block": "part9",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p9Reverb",
+      "name": "Part 9 Reverb Send",
+      "group": "part9",
+      "block": "part9",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p9RxPC",
+      "name": "Part 9 Receive Program Change",
+      "group": "part9",
+      "block": "part9",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p9RxVol",
+      "name": "Part 9 Receive Volume",
+      "group": "part9",
+      "block": "part9",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p9RxHold",
+      "name": "Part 9 Receive Hold-1",
+      "group": "part9",
+      "block": "part9",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p9KeyLo",
+      "name": "Part 9 Key Range Lower",
+      "group": "part9",
+      "block": "part9",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p9KeyHi",
+      "name": "Part 9 Key Range Upper",
+      "group": "part9",
+      "block": "part9",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p10Rx",
+      "name": "Part 10 Receive",
+      "group": "part10",
+      "block": "part10",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p10Ch",
+      "name": "Part 10 MIDI Channel",
+      "group": "part10",
+      "block": "part10",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p10Group",
+      "name": "Part 10 Patch Group",
+      "group": "part10",
+      "block": "part10",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p10GroupId",
+      "name": "Part 10 Patch Group ID",
+      "group": "part10",
+      "block": "part10",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p10Number",
+      "name": "Part 10 Rhythm Set",
+      "group": "part10",
+      "block": "part10",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes; part 10 picks a rhythm set (1-2 per bank)"
+    },
+    {
+      "key": "p10Level",
+      "name": "Part 10 Level",
+      "group": "part10",
+      "block": "part10",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p10Pan",
+      "name": "Part 10 Pan",
+      "group": "part10",
+      "block": "part10",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p10Coarse",
+      "name": "Part 10 Coarse Tune",
+      "group": "part10",
+      "block": "part10",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p10Fine",
+      "name": "Part 10 Fine Tune",
+      "group": "part10",
+      "block": "part10",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p10Out",
+      "name": "Part 10 Output Assign",
+      "group": "part10",
+      "block": "part10",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p10OutLevel",
+      "name": "Part 10 Output Level",
+      "group": "part10",
+      "block": "part10",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p10Chorus",
+      "name": "Part 10 Chorus Send",
+      "group": "part10",
+      "block": "part10",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p10Reverb",
+      "name": "Part 10 Reverb Send",
+      "group": "part10",
+      "block": "part10",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p10RxPC",
+      "name": "Part 10 Receive Program Change",
+      "group": "part10",
+      "block": "part10",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p10RxVol",
+      "name": "Part 10 Receive Volume",
+      "group": "part10",
+      "block": "part10",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p10RxHold",
+      "name": "Part 10 Receive Hold-1",
+      "group": "part10",
+      "block": "part10",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p10KeyLo",
+      "name": "Part 10 Key Range Lower",
+      "group": "part10",
+      "block": "part10",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p10KeyHi",
+      "name": "Part 10 Key Range Upper",
+      "group": "part10",
+      "block": "part10",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p11Rx",
+      "name": "Part 11 Receive",
+      "group": "part11",
+      "block": "part11",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p11Ch",
+      "name": "Part 11 MIDI Channel",
+      "group": "part11",
+      "block": "part11",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p11Group",
+      "name": "Part 11 Patch Group",
+      "group": "part11",
+      "block": "part11",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p11GroupId",
+      "name": "Part 11 Patch Group ID",
+      "group": "part11",
+      "block": "part11",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p11Number",
+      "name": "Part 11 Patch Number",
+      "group": "part11",
+      "block": "part11",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p11Level",
+      "name": "Part 11 Level",
+      "group": "part11",
+      "block": "part11",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p11Pan",
+      "name": "Part 11 Pan",
+      "group": "part11",
+      "block": "part11",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p11Coarse",
+      "name": "Part 11 Coarse Tune",
+      "group": "part11",
+      "block": "part11",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p11Fine",
+      "name": "Part 11 Fine Tune",
+      "group": "part11",
+      "block": "part11",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p11Out",
+      "name": "Part 11 Output Assign",
+      "group": "part11",
+      "block": "part11",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p11OutLevel",
+      "name": "Part 11 Output Level",
+      "group": "part11",
+      "block": "part11",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p11Chorus",
+      "name": "Part 11 Chorus Send",
+      "group": "part11",
+      "block": "part11",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p11Reverb",
+      "name": "Part 11 Reverb Send",
+      "group": "part11",
+      "block": "part11",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p11RxPC",
+      "name": "Part 11 Receive Program Change",
+      "group": "part11",
+      "block": "part11",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p11RxVol",
+      "name": "Part 11 Receive Volume",
+      "group": "part11",
+      "block": "part11",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p11RxHold",
+      "name": "Part 11 Receive Hold-1",
+      "group": "part11",
+      "block": "part11",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p11KeyLo",
+      "name": "Part 11 Key Range Lower",
+      "group": "part11",
+      "block": "part11",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p11KeyHi",
+      "name": "Part 11 Key Range Upper",
+      "group": "part11",
+      "block": "part11",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p12Rx",
+      "name": "Part 12 Receive",
+      "group": "part12",
+      "block": "part12",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p12Ch",
+      "name": "Part 12 MIDI Channel",
+      "group": "part12",
+      "block": "part12",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p12Group",
+      "name": "Part 12 Patch Group",
+      "group": "part12",
+      "block": "part12",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p12GroupId",
+      "name": "Part 12 Patch Group ID",
+      "group": "part12",
+      "block": "part12",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p12Number",
+      "name": "Part 12 Patch Number",
+      "group": "part12",
+      "block": "part12",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p12Level",
+      "name": "Part 12 Level",
+      "group": "part12",
+      "block": "part12",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p12Pan",
+      "name": "Part 12 Pan",
+      "group": "part12",
+      "block": "part12",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p12Coarse",
+      "name": "Part 12 Coarse Tune",
+      "group": "part12",
+      "block": "part12",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p12Fine",
+      "name": "Part 12 Fine Tune",
+      "group": "part12",
+      "block": "part12",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p12Out",
+      "name": "Part 12 Output Assign",
+      "group": "part12",
+      "block": "part12",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p12OutLevel",
+      "name": "Part 12 Output Level",
+      "group": "part12",
+      "block": "part12",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p12Chorus",
+      "name": "Part 12 Chorus Send",
+      "group": "part12",
+      "block": "part12",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p12Reverb",
+      "name": "Part 12 Reverb Send",
+      "group": "part12",
+      "block": "part12",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p12RxPC",
+      "name": "Part 12 Receive Program Change",
+      "group": "part12",
+      "block": "part12",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p12RxVol",
+      "name": "Part 12 Receive Volume",
+      "group": "part12",
+      "block": "part12",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p12RxHold",
+      "name": "Part 12 Receive Hold-1",
+      "group": "part12",
+      "block": "part12",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p12KeyLo",
+      "name": "Part 12 Key Range Lower",
+      "group": "part12",
+      "block": "part12",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p12KeyHi",
+      "name": "Part 12 Key Range Upper",
+      "group": "part12",
+      "block": "part12",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p13Rx",
+      "name": "Part 13 Receive",
+      "group": "part13",
+      "block": "part13",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p13Ch",
+      "name": "Part 13 MIDI Channel",
+      "group": "part13",
+      "block": "part13",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p13Group",
+      "name": "Part 13 Patch Group",
+      "group": "part13",
+      "block": "part13",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p13GroupId",
+      "name": "Part 13 Patch Group ID",
+      "group": "part13",
+      "block": "part13",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p13Number",
+      "name": "Part 13 Patch Number",
+      "group": "part13",
+      "block": "part13",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p13Level",
+      "name": "Part 13 Level",
+      "group": "part13",
+      "block": "part13",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p13Pan",
+      "name": "Part 13 Pan",
+      "group": "part13",
+      "block": "part13",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p13Coarse",
+      "name": "Part 13 Coarse Tune",
+      "group": "part13",
+      "block": "part13",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p13Fine",
+      "name": "Part 13 Fine Tune",
+      "group": "part13",
+      "block": "part13",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p13Out",
+      "name": "Part 13 Output Assign",
+      "group": "part13",
+      "block": "part13",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p13OutLevel",
+      "name": "Part 13 Output Level",
+      "group": "part13",
+      "block": "part13",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p13Chorus",
+      "name": "Part 13 Chorus Send",
+      "group": "part13",
+      "block": "part13",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p13Reverb",
+      "name": "Part 13 Reverb Send",
+      "group": "part13",
+      "block": "part13",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p13RxPC",
+      "name": "Part 13 Receive Program Change",
+      "group": "part13",
+      "block": "part13",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p13RxVol",
+      "name": "Part 13 Receive Volume",
+      "group": "part13",
+      "block": "part13",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p13RxHold",
+      "name": "Part 13 Receive Hold-1",
+      "group": "part13",
+      "block": "part13",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p13KeyLo",
+      "name": "Part 13 Key Range Lower",
+      "group": "part13",
+      "block": "part13",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p13KeyHi",
+      "name": "Part 13 Key Range Upper",
+      "group": "part13",
+      "block": "part13",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p14Rx",
+      "name": "Part 14 Receive",
+      "group": "part14",
+      "block": "part14",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p14Ch",
+      "name": "Part 14 MIDI Channel",
+      "group": "part14",
+      "block": "part14",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p14Group",
+      "name": "Part 14 Patch Group",
+      "group": "part14",
+      "block": "part14",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p14GroupId",
+      "name": "Part 14 Patch Group ID",
+      "group": "part14",
+      "block": "part14",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p14Number",
+      "name": "Part 14 Patch Number",
+      "group": "part14",
+      "block": "part14",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p14Level",
+      "name": "Part 14 Level",
+      "group": "part14",
+      "block": "part14",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p14Pan",
+      "name": "Part 14 Pan",
+      "group": "part14",
+      "block": "part14",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p14Coarse",
+      "name": "Part 14 Coarse Tune",
+      "group": "part14",
+      "block": "part14",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p14Fine",
+      "name": "Part 14 Fine Tune",
+      "group": "part14",
+      "block": "part14",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p14Out",
+      "name": "Part 14 Output Assign",
+      "group": "part14",
+      "block": "part14",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p14OutLevel",
+      "name": "Part 14 Output Level",
+      "group": "part14",
+      "block": "part14",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p14Chorus",
+      "name": "Part 14 Chorus Send",
+      "group": "part14",
+      "block": "part14",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p14Reverb",
+      "name": "Part 14 Reverb Send",
+      "group": "part14",
+      "block": "part14",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p14RxPC",
+      "name": "Part 14 Receive Program Change",
+      "group": "part14",
+      "block": "part14",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p14RxVol",
+      "name": "Part 14 Receive Volume",
+      "group": "part14",
+      "block": "part14",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p14RxHold",
+      "name": "Part 14 Receive Hold-1",
+      "group": "part14",
+      "block": "part14",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p14KeyLo",
+      "name": "Part 14 Key Range Lower",
+      "group": "part14",
+      "block": "part14",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p14KeyHi",
+      "name": "Part 14 Key Range Upper",
+      "group": "part14",
+      "block": "part14",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p15Rx",
+      "name": "Part 15 Receive",
+      "group": "part15",
+      "block": "part15",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p15Ch",
+      "name": "Part 15 MIDI Channel",
+      "group": "part15",
+      "block": "part15",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p15Group",
+      "name": "Part 15 Patch Group",
+      "group": "part15",
+      "block": "part15",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p15GroupId",
+      "name": "Part 15 Patch Group ID",
+      "group": "part15",
+      "block": "part15",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p15Number",
+      "name": "Part 15 Patch Number",
+      "group": "part15",
+      "block": "part15",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p15Level",
+      "name": "Part 15 Level",
+      "group": "part15",
+      "block": "part15",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p15Pan",
+      "name": "Part 15 Pan",
+      "group": "part15",
+      "block": "part15",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p15Coarse",
+      "name": "Part 15 Coarse Tune",
+      "group": "part15",
+      "block": "part15",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p15Fine",
+      "name": "Part 15 Fine Tune",
+      "group": "part15",
+      "block": "part15",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p15Out",
+      "name": "Part 15 Output Assign",
+      "group": "part15",
+      "block": "part15",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p15OutLevel",
+      "name": "Part 15 Output Level",
+      "group": "part15",
+      "block": "part15",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p15Chorus",
+      "name": "Part 15 Chorus Send",
+      "group": "part15",
+      "block": "part15",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p15Reverb",
+      "name": "Part 15 Reverb Send",
+      "group": "part15",
+      "block": "part15",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p15RxPC",
+      "name": "Part 15 Receive Program Change",
+      "group": "part15",
+      "block": "part15",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p15RxVol",
+      "name": "Part 15 Receive Volume",
+      "group": "part15",
+      "block": "part15",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p15RxHold",
+      "name": "Part 15 Receive Hold-1",
+      "group": "part15",
+      "block": "part15",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p15KeyLo",
+      "name": "Part 15 Key Range Lower",
+      "group": "part15",
+      "block": "part15",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p15KeyHi",
+      "name": "Part 15 Key Range Upper",
+      "group": "part15",
+      "block": "part15",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p16Rx",
+      "name": "Part 16 Receive",
+      "group": "part16",
+      "block": "part16",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "note": "OFF mutes the part: it ignores notes on its channel",
+      "norandom": true
+    },
+    {
+      "key": "p16Ch",
+      "name": "Part 16 MIDI Channel",
+      "group": "part16",
+      "block": "part16",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "note": "the channel this part plays on \u2014 Sequence's track for this part sends here",
+      "norandom": true
+    },
+    {
+      "key": "p16Group",
+      "name": "Part 16 Patch Group",
+      "group": "part16",
+      "block": "part16",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "note": "USER covers user, card and the presets (told apart by the group ID); PCM = a PCM card; EXP = an expansion board"
+    },
+    {
+      "key": "p16GroupId",
+      "name": "Part 16 Patch Group ID",
+      "group": "part16",
+      "block": "part16",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "note": "with group USER: 1 user, 2 card, 3 PR-A, 4 PR-B, 5 PR-C, 6 PR-D (JV-1010 table); PCM/EXP: the card or board number"
+    },
+    {
+      "key": "p16Number",
+      "name": "Part 16 Patch Number",
+      "group": "part16",
+      "block": "part16",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "norandom": true,
+      "note": "0-based; 2 nibbled bytes"
+    },
+    {
+      "key": "p16Level",
+      "name": "Part 16 Level",
+      "group": "part16",
+      "block": "part16",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p16Pan",
+      "name": "Part 16 Pan",
+      "group": "part16",
+      "block": "part16",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "bipolar",
+      "valueOffset": -64,
+      "note": "L64-63R, 64 = centre"
+    },
+    {
+      "key": "p16Coarse",
+      "name": "Part 16 Coarse Tune",
+      "group": "part16",
+      "block": "part16",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 96,
+      "display": "bipolar",
+      "valueOffset": -48,
+      "note": "semitones"
+    },
+    {
+      "key": "p16Fine",
+      "name": "Part 16 Fine Tune",
+      "group": "part16",
+      "block": "part16",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 100,
+      "display": "bipolar",
+      "valueOffset": -50,
+      "note": "cents"
+    },
+    {
+      "key": "p16Out",
+      "name": "Part 16 Output Assign",
+      "group": "part16",
+      "block": "part16",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "MIX",
+        "EFX",
+        "OUTPUT1",
+        "OUTPUT2",
+        "PATCH"
+      ],
+      "norandom": true,
+      "note": "mix = dry to the mix out; efx = through the one EFX unit; output1/2 = the direct outs; patch = as the patch's own tones are routed"
+    },
+    {
+      "key": "p16OutLevel",
+      "name": "Part 16 Output Level",
+      "group": "part16",
+      "block": "part16",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "level into the output picked by out (mix / efx send)"
+    },
+    {
+      "key": "p16Chorus",
+      "name": "Part 16 Chorus Send",
+      "group": "part16",
+      "block": "part16",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p16Reverb",
+      "name": "Part 16 Reverb Send",
+      "group": "part16",
+      "block": "part16",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int"
+    },
+    {
+      "key": "p16RxPC",
+      "name": "Part 16 Receive Program Change",
+      "group": "part16",
+      "block": "part16",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "note": "ON: bank select + program change on the part's channel swaps its patch (how a Sequence instrument calls one up)"
+    },
+    {
+      "key": "p16RxVol",
+      "name": "Part 16 Receive Volume",
+      "group": "part16",
+      "block": "part16",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p16RxHold",
+      "name": "Part 16 Receive Hold-1",
+      "group": "part16",
+      "block": "part16",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true
+    },
+    {
+      "key": "p16KeyLo",
+      "name": "Part 16 Key Range Lower",
+      "group": "part16",
+      "block": "part16",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "p16KeyHi",
+      "name": "Part 16 Key Range Upper",
+      "group": "part16",
+      "block": "part16",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "default": 127,
+      "norandom": true,
+      "note": "only with key range switch ON"
+    },
+    {
+      "key": "sysPanelMode",
+      "name": "Panel Mode",
+      "group": "system",
+      "block": "system",
+      "offset": 0,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "PERFORMANCE",
+        "PATCH",
+        "GM"
+      ],
+      "note": "edit switches it with the patch / performance buttons",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPerfNumber",
+      "name": "Performance Number",
+      "group": "system",
+      "block": "system",
+      "offset": 1,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "USER:01-32, CARD:01-32, PR-A:01-32, PR-B:01-32 (0-31, 32-63, 64-95, 96-127 presumably; manual lists the ranges only)",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPatchGroup",
+      "name": "Patch Mode Patch Group",
+      "group": "system",
+      "block": "system",
+      "offset": 2,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "USER",
+        "PCM",
+        "EXP"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPatchGroupId",
+      "name": "Patch Mode Patch Group ID",
+      "group": "system",
+      "block": "system",
+      "offset": 3,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPatchNumber",
+      "name": "Patch Mode Patch Number",
+      "group": "system",
+      "block": "system",
+      "offset": 4,
+      "size": 2,
+      "min": 0,
+      "max": 254,
+      "display": "int",
+      "encoding": "nibble",
+      "valueOffset": 1,
+      "note": "001-255; 2 nibbled bytes",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysMasterTune",
+      "name": "Master Tune",
+      "group": "system",
+      "block": "system",
+      "offset": 6,
+      "size": 1,
+      "min": 0,
+      "max": 126,
+      "display": "int",
+      "note": "427.4-452.6 Hz, 0.2 Hz steps (63 = 440.0)",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysScaleTuneSw",
+      "name": "Scale Tune Switch",
+      "group": "system",
+      "block": "system",
+      "offset": 7,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysEfxSw",
+      "name": "EFX Switch",
+      "group": "system",
+      "block": "system",
+      "offset": 8,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysChorusSw",
+      "name": "Chorus Switch",
+      "group": "system",
+      "block": "system",
+      "offset": 9,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysReverbSw",
+      "name": "Reverb Switch",
+      "group": "system",
+      "block": "system",
+      "offset": 10,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPatchRemain",
+      "name": "Patch Remain",
+      "group": "system",
+      "block": "system",
+      "offset": 11,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysClockSource",
+      "name": "Clock Source",
+      "group": "system",
+      "block": "system",
+      "offset": 12,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "INT",
+        "MIDI"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysTapCtrl",
+      "name": "Tap Control Source",
+      "group": "system",
+      "block": "system",
+      "offset": 13,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "HOLD-1",
+        "SOSTENUTO",
+        "SOFT",
+        "HOLD-2"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysHoldCtrl",
+      "name": "Hold Control Source",
+      "group": "system",
+      "block": "system",
+      "offset": 14,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "HOLD-1",
+        "SOSTENUTO",
+        "SOFT",
+        "HOLD-2"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPeakCtrl",
+      "name": "Peak Control Source",
+      "group": "system",
+      "block": "system",
+      "offset": 15,
+      "size": 1,
+      "min": 0,
+      "max": 4,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "HOLD-1",
+        "SOSTENUTO",
+        "SOFT",
+        "HOLD-2"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysVolumeCtrl",
+      "name": "Volume Control Source",
+      "group": "system",
+      "block": "system",
+      "offset": 16,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "VOLUME",
+        "VOL&EXP"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysAftertouchSrc",
+      "name": "Aftertouch Source",
+      "group": "system",
+      "block": "system",
+      "offset": 17,
+      "size": 1,
+      "min": 0,
+      "max": 2,
+      "display": "enum",
+      "options": [
+        "CH-AFTER",
+        "POLY-AFTER",
+        "CH&POLY"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysCtrlSrc1",
+      "name": "System Control Source 1",
+      "group": "system",
+      "block": "system",
+      "offset": 18,
+      "size": 1,
+      "min": 0,
+      "max": 97,
+      "display": "enum",
+      "options": [
+        "CC00",
+        "CC01",
+        "CC02",
+        "CC03",
+        "CC04",
+        "CC05",
+        "CC06",
+        "CC07",
+        "CC08",
+        "CC09",
+        "CC10",
+        "CC11",
+        "CC12",
+        "CC13",
+        "CC14",
+        "CC15",
+        "CC16",
+        "CC17",
+        "CC18",
+        "CC19",
+        "CC20",
+        "CC21",
+        "CC22",
+        "CC23",
+        "CC24",
+        "CC25",
+        "CC26",
+        "CC27",
+        "CC28",
+        "CC29",
+        "CC30",
+        "CC31",
+        "CC32",
+        "CC33",
+        "CC34",
+        "CC35",
+        "CC36",
+        "CC37",
+        "CC38",
+        "CC39",
+        "CC40",
+        "CC41",
+        "CC42",
+        "CC43",
+        "CC44",
+        "CC45",
+        "CC46",
+        "CC47",
+        "CC48",
+        "CC49",
+        "CC50",
+        "CC51",
+        "CC52",
+        "CC53",
+        "CC54",
+        "CC55",
+        "CC56",
+        "CC57",
+        "CC58",
+        "CC59",
+        "CC60",
+        "CC61",
+        "CC62",
+        "CC63",
+        "CC64",
+        "CC65",
+        "CC66",
+        "CC67",
+        "CC68",
+        "CC69",
+        "CC70",
+        "CC71",
+        "CC72",
+        "CC73",
+        "CC74",
+        "CC75",
+        "CC76",
+        "CC77",
+        "CC78",
+        "CC79",
+        "CC80",
+        "CC81",
+        "CC82",
+        "CC83",
+        "CC84",
+        "CC85",
+        "CC86",
+        "CC87",
+        "CC88",
+        "CC89",
+        "CC90",
+        "CC91",
+        "CC92",
+        "CC93",
+        "CC94",
+        "CC95",
+        "BENDER",
+        "AFTERTOUCH"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysCtrlSrc2",
+      "name": "System Control Source 2",
+      "group": "system",
+      "block": "system",
+      "offset": 19,
+      "size": 1,
+      "min": 0,
+      "max": 97,
+      "display": "enum",
+      "options": [
+        "CC00",
+        "CC01",
+        "CC02",
+        "CC03",
+        "CC04",
+        "CC05",
+        "CC06",
+        "CC07",
+        "CC08",
+        "CC09",
+        "CC10",
+        "CC11",
+        "CC12",
+        "CC13",
+        "CC14",
+        "CC15",
+        "CC16",
+        "CC17",
+        "CC18",
+        "CC19",
+        "CC20",
+        "CC21",
+        "CC22",
+        "CC23",
+        "CC24",
+        "CC25",
+        "CC26",
+        "CC27",
+        "CC28",
+        "CC29",
+        "CC30",
+        "CC31",
+        "CC32",
+        "CC33",
+        "CC34",
+        "CC35",
+        "CC36",
+        "CC37",
+        "CC38",
+        "CC39",
+        "CC40",
+        "CC41",
+        "CC42",
+        "CC43",
+        "CC44",
+        "CC45",
+        "CC46",
+        "CC47",
+        "CC48",
+        "CC49",
+        "CC50",
+        "CC51",
+        "CC52",
+        "CC53",
+        "CC54",
+        "CC55",
+        "CC56",
+        "CC57",
+        "CC58",
+        "CC59",
+        "CC60",
+        "CC61",
+        "CC62",
+        "CC63",
+        "CC64",
+        "CC65",
+        "CC66",
+        "CC67",
+        "CC68",
+        "CC69",
+        "CC70",
+        "CC71",
+        "CC72",
+        "CC73",
+        "CC74",
+        "CC75",
+        "CC76",
+        "CC77",
+        "CC78",
+        "CC79",
+        "CC80",
+        "CC81",
+        "CC82",
+        "CC83",
+        "CC84",
+        "CC85",
+        "CC86",
+        "CC87",
+        "CC88",
+        "CC89",
+        "CC90",
+        "CC91",
+        "CC92",
+        "CC93",
+        "CC94",
+        "CC95",
+        "BENDER",
+        "AFTERTOUCH"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxPC",
+      "name": "Receive Program Change",
+      "group": "system",
+      "block": "system",
+      "offset": 20,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxBank",
+      "name": "Receive Bank Select",
+      "group": "system",
+      "block": "system",
+      "offset": 21,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxCC",
+      "name": "Receive Control Change",
+      "group": "system",
+      "block": "system",
+      "offset": 22,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxMod",
+      "name": "Receive Modulation",
+      "group": "system",
+      "block": "system",
+      "offset": 23,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxVolume",
+      "name": "Receive Volume",
+      "group": "system",
+      "block": "system",
+      "offset": 24,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxHold1",
+      "name": "Receive Hold-1",
+      "group": "system",
+      "block": "system",
+      "offset": 25,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxBender",
+      "name": "Receive Bender",
+      "group": "system",
+      "block": "system",
+      "offset": 26,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRxAftertouch",
+      "name": "Receive Aftertouch",
+      "group": "system",
+      "block": "system",
+      "offset": 27,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "OFF",
+        "ON"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysControlChannel",
+      "name": "Control Channel",
+      "group": "system",
+      "block": "system",
+      "offset": 28,
+      "size": 1,
+      "min": 0,
+      "max": 16,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "OFF"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPatchRxChannel",
+      "name": "Patch Receive Channel",
+      "group": "system",
+      "block": "system",
+      "offset": 29,
+      "size": 1,
+      "min": 0,
+      "max": 15,
+      "display": "enum",
+      "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysRhythmEditSrc",
+      "name": "Rhythm Edit Source",
+      "group": "system",
+      "block": "system",
+      "offset": 30,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "PANEL",
+        "PANEL&MIDI"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewMode",
+      "name": "Preview Sound Mode",
+      "group": "system",
+      "block": "system",
+      "offset": 31,
+      "size": 1,
+      "min": 0,
+      "max": 1,
+      "display": "enum",
+      "options": [
+        "SINGLE",
+        "CHORD"
+      ],
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewKey1",
+      "name": "Preview Key Set 1",
+      "group": "system",
+      "block": "system",
+      "offset": 32,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewVel1",
+      "name": "Preview Velocity Set 1",
+      "group": "system",
+      "block": "system",
+      "offset": 33,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "0 = OFF",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewKey2",
+      "name": "Preview Key Set 2",
+      "group": "system",
+      "block": "system",
+      "offset": 34,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewVel2",
+      "name": "Preview Velocity Set 2",
+      "group": "system",
+      "block": "system",
+      "offset": 35,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "0 = OFF",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewKey3",
+      "name": "Preview Key Set 3",
+      "group": "system",
+      "block": "system",
+      "offset": 36,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewVel3",
+      "name": "Preview Velocity Set 3",
+      "group": "system",
+      "block": "system",
+      "offset": 37,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "0 = OFF",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewKey4",
+      "name": "Preview Key Set 4",
+      "group": "system",
+      "block": "system",
+      "offset": 38,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "note",
+      "norandom": true,
+      "notInPatch": true
+    },
+    {
+      "key": "sysPreviewVel4",
+      "name": "Preview Velocity Set 4",
+      "group": "system",
+      "block": "system",
+      "offset": 39,
+      "size": 1,
+      "min": 0,
+      "max": 127,
+      "display": "int",
+      "note": "0 = OFF",
+      "norandom": true,
+      "notInPatch": true
+    }
+  ],
+  "groups": [
+    {
+      "id": "name",
+      "name": "Performance Name"
+    },
+    {
+      "id": "perf",
+      "name": "Performance"
+    },
+    {
+      "id": "efx",
+      "name": "EFX"
+    },
+    {
+      "id": "chorus",
+      "name": "Chorus"
+    },
+    {
+      "id": "reverb",
+      "name": "Reverb"
+    },
+    {
+      "id": "reserve",
+      "name": "Voice Reserve"
+    },
+    {
+      "id": "part1",
+      "name": "Part 1"
+    },
+    {
+      "id": "part2",
+      "name": "Part 2"
+    },
+    {
+      "id": "part3",
+      "name": "Part 3"
+    },
+    {
+      "id": "part4",
+      "name": "Part 4"
+    },
+    {
+      "id": "part5",
+      "name": "Part 5"
+    },
+    {
+      "id": "part6",
+      "name": "Part 6"
+    },
+    {
+      "id": "part7",
+      "name": "Part 7"
+    },
+    {
+      "id": "part8",
+      "name": "Part 8"
+    },
+    {
+      "id": "part9",
+      "name": "Part 9"
+    },
+    {
+      "id": "part10",
+      "name": "Part 10"
+    },
+    {
+      "id": "part11",
+      "name": "Part 11"
+    },
+    {
+      "id": "part12",
+      "name": "Part 12"
+    },
+    {
+      "id": "part13",
+      "name": "Part 13"
+    },
+    {
+      "id": "part14",
+      "name": "Part 14"
+    },
+    {
+      "id": "part15",
+      "name": "Part 15"
+    },
+    {
+      "id": "part16",
+      "name": "Part 16"
+    },
+    {
+      "id": "system",
+      "name": "System (global, not stored in a performance)"
+    }
+  ],
+  "efxTypes": [
+    {
+      "value": 0,
+      "name": "STEREO-EQ",
+      "params": [
+        {
+          "name": "Low Freq (200/400 Hz)",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Freq (4000/8000 Hz)",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Peak 1 Freq",
+          "min": 0,
+          "max": 16
+        },
+        {
+          "name": "Peak 1 Q",
+          "min": 0,
+          "max": 4
+        },
+        {
+          "name": "Peak 1 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Peak 2 Freq",
+          "min": 0,
+          "max": 16
+        },
+        {
+          "name": "Peak 2 Q",
+          "min": 0,
+          "max": 4
+        },
+        {
+          "name": "Peak 2 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 1,
+      "name": "OVERDRIVE",
+      "params": [
+        {
+          "name": "Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Amp Type (SMALL/BUILT-IN/2STACK/3STACK)",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 2,
+      "name": "DISTORTION",
+      "params": [
+        {
+          "name": "Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Amp Type (SMALL/BUILT-IN/2STACK/3STACK)",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 3,
+      "name": "PHASER",
+      "params": [
+        {
+          "name": "Manual",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Resonance",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Mix Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 4,
+      "name": "SPECTRUM",
+      "params": [
+        {
+          "name": "Band 1 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 2 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 3 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 4 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 5 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 6 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 7 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band 8 Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Band Width (Q)",
+          "min": 0,
+          "max": 4
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 5,
+      "name": "ENHANCER",
+      "params": [
+        {
+          "name": "Sens",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Mix Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 6,
+      "name": "AUTO-WAH",
+      "params": [
+        {
+          "name": "Filter Type",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Sens",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Manual",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Peak",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 7,
+      "name": "ROTARY",
+      "params": [
+        {
+          "name": "High Slow Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Low Slow Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "High Fast Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Low Fast Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Speed (SLOW/FAST)",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "High Acceleration",
+          "min": 0,
+          "max": 15
+        },
+        {
+          "name": "Low Acceleration",
+          "min": 0,
+          "max": 15
+        },
+        {
+          "name": "High Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Low Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Separation",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 8,
+      "name": "COMPRESSOR",
+      "params": [
+        {
+          "name": "Sustain",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Attack",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Post Gain (x1/x2/x4/x8)",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 9,
+      "name": "LIMITER",
+      "params": [
+        {
+          "name": "Threshold",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Release Time",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Ratio",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Post Gain (x1/x2/x4/x8)",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 10,
+      "name": "HEXA-CHORUS",
+      "params": [
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Pre Delay Deviation",
+          "min": 0,
+          "max": 20
+        },
+        {
+          "name": "Depth Deviation",
+          "min": 0,
+          "max": 40
+        },
+        {
+          "name": "Pan Deviation",
+          "min": 0,
+          "max": 20
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 11,
+      "name": "TREMOLO-CHORUS",
+      "params": [
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Tremolo Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Tremolo Separation",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Tremolo Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 12,
+      "name": "SPACE-D",
+      "params": [
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 13,
+      "name": "STEREO-CHORUS",
+      "params": [
+        {
+          "name": "Filter Type (OFF/LPF/HPF)",
+          "min": 0,
+          "max": 2
+        },
+        {
+          "name": "Cutoff",
+          "min": 0,
+          "max": 16
+        },
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 14,
+      "name": "STEREO-FLANGER",
+      "params": [
+        {
+          "name": "Filter Type (OFF/LPF/HPF)",
+          "min": 0,
+          "max": 2
+        },
+        {
+          "name": "Cutoff",
+          "min": 0,
+          "max": 16
+        },
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 15,
+      "name": "STEP-FLANGER",
+      "params": [
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Step Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 16,
+      "name": "STEREO-DELAY",
+      "params": [
+        {
+          "name": "Feedback Mode",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Delay Left",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Right",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Feedback Phase L",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Feedback Phase R",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 17,
+      "name": "MODULATION-DELAY",
+      "params": [
+        {
+          "name": "Feedback Mode",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "Delay Left",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Right",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Phase",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 18,
+      "name": "TRIPLE-TAP-DELAY",
+      "params": [
+        {
+          "name": "Delay Left",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Delay Right",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Delay Center",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Left Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Right Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Center Level",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 19,
+      "name": "QUADRUPLE-TAP-DELAY",
+      "params": [
+        {
+          "name": "Delay 1",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Delay 2",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Delay 3",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Delay 4",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Level 1",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level 2",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level 3",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level 4",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 20,
+      "name": "TIME-CONTROL-DELAY",
+      "params": [
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Acceleration",
+          "min": 0,
+          "max": 15
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 21,
+      "name": "2VOICE-PITCH-SHIFTER",
+      "params": [
+        {
+          "name": "Pitch Shifter Mode",
+          "min": 0,
+          "max": 4
+        },
+        {
+          "name": "Coarse A",
+          "min": 0,
+          "max": 36
+        },
+        {
+          "name": "Coarse B",
+          "min": 0,
+          "max": 36
+        },
+        {
+          "name": "Fine A",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Fine B",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Pre Delay A",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Pre Delay B",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Pan A",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Pan B",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Level Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 22,
+      "name": "FBK-PITCH-SHIFTER",
+      "params": [
+        {
+          "name": "Pitch Shifter Mode",
+          "min": 0,
+          "max": 4
+        },
+        {
+          "name": "Coarse",
+          "min": 0,
+          "max": 36
+        },
+        {
+          "name": "Fine",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Output Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 23,
+      "name": "REVERB",
+      "params": [
+        {
+          "name": "Reverb Type",
+          "min": 0,
+          "max": 5
+        },
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Reverb Time",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 24,
+      "name": "GATE-REVERB",
+      "params": [
+        {
+          "name": "Gate Reverb Type",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "name": "Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Gate Time",
+          "min": 0,
+          "max": 99
+        },
+        {
+          "name": "Low Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "High Gain",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "name": "Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 25,
+      "name": "OVERDRIVE->CHORUS",
+      "params": [
+        {
+          "name": "Overdrive Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Overdrive Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 26,
+      "name": "OVERDRIVE->FLANGER",
+      "params": [
+        {
+          "name": "Overdrive Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Overdrive Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 27,
+      "name": "OVERDRIVE->DELAY",
+      "params": [
+        {
+          "name": "Overdrive Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Overdrive Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 28,
+      "name": "DISTORTION->CHORUS",
+      "params": [
+        {
+          "name": "Distortion Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Distortion Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 29,
+      "name": "DISTORTION->FLANGER",
+      "params": [
+        {
+          "name": "Distortion Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Distortion Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 30,
+      "name": "DISTORTION->DELAY",
+      "params": [
+        {
+          "name": "Distortion Drive",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Distortion Pan",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 31,
+      "name": "ENHANCER->CHORUS",
+      "params": [
+        {
+          "name": "Enhancer Sens",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Enhancer Mix",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 32,
+      "name": "ENHANCER->FLANGER",
+      "params": [
+        {
+          "name": "Enhancer Sens",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Enhancer Mix",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 33,
+      "name": "ENHANCER->DELAY",
+      "params": [
+        {
+          "name": "Enhancer Sens",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Enhancer Mix",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 34,
+      "name": "CHORUS->DELAY",
+      "params": [
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 35,
+      "name": "FLANGER->DELAY",
+      "params": [
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 36,
+      "name": "CHORUS->FLANGER",
+      "params": [
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 37,
+      "name": "CHORUS/DELAY",
+      "params": [
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "(not used)"
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 38,
+      "name": "FLANGER/DELAY",
+      "params": [
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Delay Time",
+          "min": 0,
+          "max": 126
+        },
+        {
+          "name": "Delay Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Delay HF Damp",
+          "min": 0,
+          "max": 17
+        },
+        {
+          "name": "Delay Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    },
+    {
+      "value": 39,
+      "name": "CHORUS/FLANGER",
+      "params": [
+        {
+          "name": "Chorus Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Chorus Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Chorus Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Flanger Pre Delay",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Rate",
+          "min": 0,
+          "max": 125
+        },
+        {
+          "name": "Flanger Depth",
+          "min": 0,
+          "max": 127
+        },
+        {
+          "name": "Flanger Feedback",
+          "min": 0,
+          "max": 98
+        },
+        {
+          "name": "Flanger Balance",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "name": "Level",
+          "min": 0,
+          "max": 127
+        }
+      ]
+    }
+  ],
+  "efxTypesNote": "EFX Parameter n (common offset 0x0C + n) meaning per EFX Type, with the raw value range for that slot. Slot order is from the JV-1010 manual's 'Correspondence of the EFX algorithm and Exclusive Address (EFX Parameter 1-12)' table (same 40-type EFX); the JV-1080 manual lists the same parameters in display order, which differs from slot order (e.g. OVERDRIVE displays Drive/Level/LowGain/HiGain/Amp/Pan but slots are Drive/Pan/Amp/Low/High/Level). Slots past the listed params are unused. Raw -> display: Gain 0-30 = -15..+15 dB; Pan 0-127 = L64..63R; Balance 0-100 = D100:0E..D0:100E; Phase 0-90 = 0..180 deg; Feedback 0-98 = -98..+98 %; HF Damp 0-17 = 200..8000 Hz/BYPASS; Peak Freq / Cutoff 0-16 = 200..8000 Hz; Q 0-4 = 0.5/1.0/2.0/4.0/9.0; Rate/Pre Delay/Delay 0-125/126 are non-linear (Hz / ms tables in the JV-1080 manual pp.84-99, not modelled).",
+  "programs": {
+    "banks": [
+      {
+        "label": "user",
+        "msb": 80,
+        "lsb": 0,
+        "count": 32,
+        "dump": true,
+        "write": true
+      },
+      {
+        "label": "preset a",
+        "msb": 81,
+        "lsb": 0,
+        "count": 32
+      },
+      {
+        "label": "preset b",
+        "msb": 81,
+        "lsb": 1,
+        "count": 32
+      },
+      {
+        "label": "data card",
+        "msb": 82,
+        "lsb": 0,
+        "count": 32
+      }
+    ],
+    "note": "PERFORMANCE mode, on the System Control Channel (edit's channel on this page): CC0 = msb, CC32 = lsb, then Program Change 0-31 (manual p.134). Receive Program Change and Receive Bank Select (SYSTEM) must be ON. Only user performances can be read or written over SysEx; presets are read by selecting them and reading the temporary performance.",
+    "bankCC": null
+  },
+  "setup": [
+    "The patch / performance buttons at the top switch the JV's mode; edit puts it in PERFORMANCE when this page connects.",
+    "[SYSTEM] > SYS-EXC MIDI: Unit # = 17 (Device ID 16), Rx.Exc = ON, Tx.Exc = ON.",
+    "[SYSTEM] > Control Channel = the channel picked above (performances change on it). Edit reads it from the JV when it connects.",
+    "[SYSTEM] > Rx MIDI: Receive Program Change = ON, Receive Bank Select = ON.",
+    "[UTILITY] > PROTECT: Exclusive Protect = OFF to store user performances (it resets at power-on).",
+    "Cable both ways \u2014 same ports as the patch page."
+  ],
+  "uncertain": [
+    "Patch Group ID values (USER 1, CARD 2, PR-A..PR-D 3-6) come from the JV-1010 manual; the JV-1080 manual prints the fields without the table. Check by reading a factory performance whose part patches are known.",
+    "Rhythm set numbering on part 10 (0-1 inside each bank) follows the manual's rhythm set bank table (p.133); not verified over SysEx.",
+    "EFX Source enum: the manual prints 0-15 = PERFORM, 1-9, 11-16 (no part 10). Mapped in that order.",
+    "Factory default Control Channel is not stated here; edit adopts whatever the JV reports."
+  ]
+}
