@@ -256,7 +256,7 @@
      blurred backdrop, centred #0a0a0a panel, sections split by hairlines */
   .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
   .modal[hidden] { display: none; }
-  .msec[hidden], #seqcell[hidden] { display: none; } /* .msec / .cell set display, which beats [hidden] */
+  .msec[hidden], .cell[hidden] { display: none; } /* .msec / .cell set display, which beats [hidden] */
   .modal-panel { width: 680px; max-width: calc(100vw - 32px); max-height: 85vh; display: flex; flex-direction: column; padding: 24px; background: #0a0a0a; border: 1px solid rgba(255,255,255,.15); color: rgba(255,255,255,.9); }
   .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   #setup-title { color: #fff; font-size: 13px; letter-spacing: .2em; }
@@ -309,6 +309,9 @@
   .col-out { width: 82px; flex: none; }
   .col-k { width: 44px; flex: none; }
   .col-patch { width: 330px; flex: none; }
+  .col-kw { width: 60px; flex: none; }
+  .partrow .emptycell { align-self: stretch; justify-content: center; }
+  .rhynote { font-size: 10px; color: #6a6a6a; letter-spacing: .06em; }
   .patchpick { display: flex; width: 100%; }
   .patchpick .pbank { width: 112px; flex: none; }
   .patchpick .pprog { flex: 1; margin-left: -1px; color: #fff; font-variant-numeric: tabular-nums; }

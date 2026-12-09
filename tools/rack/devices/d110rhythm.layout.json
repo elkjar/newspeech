@@ -1,0 +1,590 @@
+{
+ "comment": "D-110 rhythm page: key strip (C1-C8) over the selected key's tone, level, pan and output; the rhythm part's channel, level and partials, and the reverb, beside it.",
+ "rows": [
+  {
+   "id": "keys",
+   "keys": true,
+   "title": "keys"
+  },
+  {
+   "id": "key",
+   "groups": [
+    {
+     "title": "key",
+     "select": {
+      "label": "key",
+      "options": [
+       {
+        "label": "24",
+        "vars": {
+         "n": 24
+        }
+       },
+       {
+        "label": "25",
+        "vars": {
+         "n": 25
+        }
+       },
+       {
+        "label": "26",
+        "vars": {
+         "n": 26
+        }
+       },
+       {
+        "label": "27",
+        "vars": {
+         "n": 27
+        }
+       },
+       {
+        "label": "28",
+        "vars": {
+         "n": 28
+        }
+       },
+       {
+        "label": "29",
+        "vars": {
+         "n": 29
+        }
+       },
+       {
+        "label": "30",
+        "vars": {
+         "n": 30
+        }
+       },
+       {
+        "label": "31",
+        "vars": {
+         "n": 31
+        }
+       },
+       {
+        "label": "32",
+        "vars": {
+         "n": 32
+        }
+       },
+       {
+        "label": "33",
+        "vars": {
+         "n": 33
+        }
+       },
+       {
+        "label": "34",
+        "vars": {
+         "n": 34
+        }
+       },
+       {
+        "label": "35",
+        "vars": {
+         "n": 35
+        }
+       },
+       {
+        "label": "36",
+        "vars": {
+         "n": 36
+        }
+       },
+       {
+        "label": "37",
+        "vars": {
+         "n": 37
+        }
+       },
+       {
+        "label": "38",
+        "vars": {
+         "n": 38
+        }
+       },
+       {
+        "label": "39",
+        "vars": {
+         "n": 39
+        }
+       },
+       {
+        "label": "40",
+        "vars": {
+         "n": 40
+        }
+       },
+       {
+        "label": "41",
+        "vars": {
+         "n": 41
+        }
+       },
+       {
+        "label": "42",
+        "vars": {
+         "n": 42
+        }
+       },
+       {
+        "label": "43",
+        "vars": {
+         "n": 43
+        }
+       },
+       {
+        "label": "44",
+        "vars": {
+         "n": 44
+        }
+       },
+       {
+        "label": "45",
+        "vars": {
+         "n": 45
+        }
+       },
+       {
+        "label": "46",
+        "vars": {
+         "n": 46
+        }
+       },
+       {
+        "label": "47",
+        "vars": {
+         "n": 47
+        }
+       },
+       {
+        "label": "48",
+        "vars": {
+         "n": 48
+        }
+       },
+       {
+        "label": "49",
+        "vars": {
+         "n": 49
+        }
+       },
+       {
+        "label": "50",
+        "vars": {
+         "n": 50
+        }
+       },
+       {
+        "label": "51",
+        "vars": {
+         "n": 51
+        }
+       },
+       {
+        "label": "52",
+        "vars": {
+         "n": 52
+        }
+       },
+       {
+        "label": "53",
+        "vars": {
+         "n": 53
+        }
+       },
+       {
+        "label": "54",
+        "vars": {
+         "n": 54
+        }
+       },
+       {
+        "label": "55",
+        "vars": {
+         "n": 55
+        }
+       },
+       {
+        "label": "56",
+        "vars": {
+         "n": 56
+        }
+       },
+       {
+        "label": "57",
+        "vars": {
+         "n": 57
+        }
+       },
+       {
+        "label": "58",
+        "vars": {
+         "n": 58
+        }
+       },
+       {
+        "label": "59",
+        "vars": {
+         "n": 59
+        }
+       },
+       {
+        "label": "60",
+        "vars": {
+         "n": 60
+        }
+       },
+       {
+        "label": "61",
+        "vars": {
+         "n": 61
+        }
+       },
+       {
+        "label": "62",
+        "vars": {
+         "n": 62
+        }
+       },
+       {
+        "label": "63",
+        "vars": {
+         "n": 63
+        }
+       },
+       {
+        "label": "64",
+        "vars": {
+         "n": 64
+        }
+       },
+       {
+        "label": "65",
+        "vars": {
+         "n": 65
+        }
+       },
+       {
+        "label": "66",
+        "vars": {
+         "n": 66
+        }
+       },
+       {
+        "label": "67",
+        "vars": {
+         "n": 67
+        }
+       },
+       {
+        "label": "68",
+        "vars": {
+         "n": 68
+        }
+       },
+       {
+        "label": "69",
+        "vars": {
+         "n": 69
+        }
+       },
+       {
+        "label": "70",
+        "vars": {
+         "n": 70
+        }
+       },
+       {
+        "label": "71",
+        "vars": {
+         "n": 71
+        }
+       },
+       {
+        "label": "72",
+        "vars": {
+         "n": 72
+        }
+       },
+       {
+        "label": "73",
+        "vars": {
+         "n": 73
+        }
+       },
+       {
+        "label": "74",
+        "vars": {
+         "n": 74
+        }
+       },
+       {
+        "label": "75",
+        "vars": {
+         "n": 75
+        }
+       },
+       {
+        "label": "76",
+        "vars": {
+         "n": 76
+        }
+       },
+       {
+        "label": "77",
+        "vars": {
+         "n": 77
+        }
+       },
+       {
+        "label": "78",
+        "vars": {
+         "n": 78
+        }
+       },
+       {
+        "label": "79",
+        "vars": {
+         "n": 79
+        }
+       },
+       {
+        "label": "80",
+        "vars": {
+         "n": 80
+        }
+       },
+       {
+        "label": "81",
+        "vars": {
+         "n": 81
+        }
+       },
+       {
+        "label": "82",
+        "vars": {
+         "n": 82
+        }
+       },
+       {
+        "label": "83",
+        "vars": {
+         "n": 83
+        }
+       },
+       {
+        "label": "84",
+        "vars": {
+         "n": 84
+        }
+       },
+       {
+        "label": "85",
+        "vars": {
+         "n": 85
+        }
+       },
+       {
+        "label": "86",
+        "vars": {
+         "n": 86
+        }
+       },
+       {
+        "label": "87",
+        "vars": {
+         "n": 87
+        }
+       },
+       {
+        "label": "88",
+        "vars": {
+         "n": 88
+        }
+       },
+       {
+        "label": "89",
+        "vars": {
+         "n": 89
+        }
+       },
+       {
+        "label": "90",
+        "vars": {
+         "n": 90
+        }
+       },
+       {
+        "label": "91",
+        "vars": {
+         "n": 91
+        }
+       },
+       {
+        "label": "92",
+        "vars": {
+         "n": 92
+        }
+       },
+       {
+        "label": "93",
+        "vars": {
+         "n": 93
+        }
+       },
+       {
+        "label": "94",
+        "vars": {
+         "n": 94
+        }
+       },
+       {
+        "label": "95",
+        "vars": {
+         "n": 95
+        }
+       },
+       {
+        "label": "96",
+        "vars": {
+         "n": 96
+        }
+       },
+       {
+        "label": "97",
+        "vars": {
+         "n": 97
+        }
+       },
+       {
+        "label": "98",
+        "vars": {
+         "n": 98
+        }
+       },
+       {
+        "label": "99",
+        "vars": {
+         "n": 99
+        }
+       },
+       {
+        "label": "100",
+        "vars": {
+         "n": 100
+        }
+       },
+       {
+        "label": "101",
+        "vars": {
+         "n": 101
+        }
+       },
+       {
+        "label": "102",
+        "vars": {
+         "n": 102
+        }
+       },
+       {
+        "label": "103",
+        "vars": {
+         "n": 103
+        }
+       },
+       {
+        "label": "104",
+        "vars": {
+         "n": 104
+        }
+       },
+       {
+        "label": "105",
+        "vars": {
+         "n": 105
+        }
+       },
+       {
+        "label": "106",
+        "vars": {
+         "n": 106
+        }
+       },
+       {
+        "label": "107",
+        "vars": {
+         "n": 107
+        }
+       },
+       {
+        "label": "108",
+        "vars": {
+         "n": 108
+        }
+       }
+      ],
+      "shared": "key"
+     },
+     "controls": [
+      {
+       "k": "k{n}Tone",
+       "label": "tone",
+       "as": "pick"
+      },
+      {
+       "k": "k{n}Level",
+       "label": "level"
+      },
+      {
+       "k": "k{n}Pan",
+       "label": "pan"
+      },
+      {
+       "k": "k{n}Out",
+       "label": "out",
+       "as": "pick"
+      }
+     ]
+    },
+    {
+     "title": "rhythm part",
+     "controls": [
+      {
+       "k": "rCh",
+       "label": "ch",
+       "as": "pick"
+      },
+      {
+       "k": "rLevel",
+       "label": "level"
+      },
+      {
+       "k": "rReserve",
+       "label": "partials"
+      }
+     ]
+    },
+    {
+     "title": "reverb",
+     "controls": [
+      {
+       "k": "reverbMode",
+       "label": "type",
+       "as": "pick"
+      },
+      {
+       "k": "reverbTime",
+       "label": "time"
+      },
+      {
+       "k": "reverbLevel",
+       "label": "level"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
