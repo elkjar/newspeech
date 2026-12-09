@@ -313,6 +313,22 @@
   .patchpick .pbank { width: 112px; flex: none; }
   .patchpick .pprog { flex: 1; margin-left: -1px; color: #fff; font-variant-numeric: tabular-nums; }
   .patchcell.changed .pprog { border-color: #888; }
+
+  /* key strip (drums pages): one button per key, the selected key edited by every group */
+  fieldset.keys { width: 100%; padding: 10px 12px 10px; }
+  fieldset.keys .kname { color: #fff; font-weight: normal; }
+  fieldset.keys .kwave { color: var(--dim); }
+  .kstrip { display: flex; gap: 1px; height: 64px; user-select: none; }
+  .kkey { flex: 1; min-width: 0; position: relative; padding: 0; border: 1px solid #3a3a3a; background: #1c1c1c; cursor: pointer; }
+  .kkey.blk { background: #050505; border-color: #262626; height: 62%; }
+  .kkey:hover { border-color: #888; }
+  .kkey.off { background: #0c0c0c; border-color: #1a1a1a; }
+  .kkey.blk.off { background: #030303; }
+  .kkey.sel { background: #fff; border-color: #fff; }
+  .kkey.sel .koct, .kkey.sel .kmark { color: #000; }
+  .koct { position: absolute; left: 1px; bottom: 2px; font-size: 8px; color: var(--dim); pointer-events: none; }
+  .kmark { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); writing-mode: vertical-rl; font-size: 8px; letter-spacing: .04em; color: #9a9a9a; pointer-events: none; white-space: nowrap; }
+  .kkey.blk .kmark { top: 2px; }
   .frow-parts { overflow-x: auto; }
 
   @media (max-width: 700px) { body { padding: 18px 14px; } .lcdcell { width: 100%; } }

@@ -25,7 +25,7 @@ for (const f of fs.readdirSync(path.join(SRC, "devices")).sort()) {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(SRC, "devices", f), "utf8"));
     // modeOf/portsOf/modeLabel/panelMode: a second page for the same unit (JV-1080 patch / performance)
-    const extra = Object.fromEntries(["folder", "modeOf", "portsOf", "modeLabel", "panelMode"].filter((k) => d[k] != null).map((k) => [k, d[k]]));
+    const extra = Object.fromEntries(["folder", "modeOf", "portsOf", "modeLabel", "panelMode", "modeOrder", "noFollow"].filter((k) => d[k] != null).map((k) => [k, d[k]]));
     devices.push({ id: d.id, name: d.name, transport: d.transport, ...extra });
   } catch (e) { console.warn(`edit: skipping ${f} — ${e.message}`); }
 }

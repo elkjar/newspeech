@@ -259,7 +259,8 @@ function rolandDriver(schema, midi, getChannel, prefs) {
   function slotBlocks(bi, prog) {
     const mem = memOf(bi);
     if (mem) return [{ b: patchBlocks.find((x) => x.size === mem.size) || null, at: toInt(mem.base) + prog * mem.stride, size: mem.size }];
-    return patchBlocks.map((b) => ({ b, at: toInt([R.userPatchFirstByte, prog, ...b.base.slice(2)]), size: b.size }));
+    // slotOffset: where the bank's slot 0 sits (JV user rhythm sets start at 10 40)
+    return patchBlocks.map((b) => ({ b, at: toInt([R.userPatchFirstByte, prog + (bank(bi).slotOffset || 0), ...b.base.slice(2)]), size: b.size }));
   }
   const needDump = (bi) => { if (!bank(bi)?.dump) throw new Error(`${bank(bi)?.label ?? "that bank"} can't be read over MIDI`); };
   const nameFrom = (data) => String.fromCharCode(...data.slice(0, 10).map((c) => (c >= 32 && c < 127 ? c : 32))).trim();
@@ -312,7 +313,11 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       for (const b of patchBlocks) { const r = await rq1(b.at, b.size); mirror[b.name] = r.data; readOnce.add(b.name); valuesFrom(b, r.data, values); syx.push(...r.raw); }
       // context (part setup, system): shown and editable, never sent as part of a patch
       for (const b of contextBlocks) { try { const r = await rq1(b.at, b.size); mirror[b.name] = r.data; valuesFrom(b, r.data, values); } catch {} }
-      return { values, syx };
+      // where the edit buffer came from, when the unit says (JV drums: part 10's kit pointer)
+      const c = R.current;
+      const bi = c ? schema.programs.banks.findIndex((bk) => bk.select?.data?.[0] === values[c.groupKey] && bk.select?.data?.[1] === values[c.idKey]) : -1;
+      const at = bi >= 0 && values[c.numKey] < bank(bi).count ? { bank: bi, prog: values[c.numKey] } : undefined;
+      return { values, syx, at };
     },
 
     async probe() { await this.requestName(); return true; },

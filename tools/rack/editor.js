@@ -44,10 +44,14 @@ const channel = () => Number(lsGet(`${schema.id}.ch`, String(schema.defaultChann
 const devOf = (id) => devices.find((d) => d.id === id);
 const portId = (id) => devOf(id)?.portsOf || id;
 const baseOf = (id) => devOf(id)?.modeOf || id;
-const family = (id) => devices.filter((d) => d.id === baseOf(id) || d.modeOf === baseOf(id));
+const modeRank = (d) => d.modeOrder ?? (d.modeOf ? 1 : 0);
+const family = (id) => devices.filter((d) => d.id === baseOf(id) || d.modeOf === baseOf(id)).sort((a, b) => modeRank(a) - modeRank(b));
 const lastMode = (id) => { const m = lsGet(`${baseOf(id)}.mode`, ""); return family(id).some((d) => d.id === m) ? m : id; };
 // performance pages: the part the test note, keyboard in and save instrument use
 let selPart = 1, selectPart = () => {};
+// drums pages (schema.keyRange): the key every group edits; picked on the key strip or by playing it
+let selKey = null, selectKey = () => {};
+const inKeys = (n) => schema?.keyRange && n >= schema.keyRange[0] && n <= schema.keyRange[1];
 const status = (msg, err = false) => { const s = $("#status"); s.textContent = msg; s.classList.toggle("err", err); };
 
 // ---------- formatting ----------
@@ -190,6 +194,7 @@ function renderFaceplate() {
   for (const row of layout.rows) {
     const rowEl = h("div", { class: `frow frow-${row.id}` });
     if (row.parts) rowEl.append(renderParts(row));
+    else if (row.keys) rowEl.append(renderKeys(row));
     else for (const g of row.groups) rowEl.append(renderGroup(g));
     root.append(rowEl);
   }
@@ -222,6 +227,52 @@ function renderParts(row) {
     draw();
   }
   return h("fieldset", { class: "grp parts" }, h("legend", {}, row.title || "parts", total), head, body);
+}
+
+// a drum kit's keys as a strip (B1–E7 on the JV): click one to edit and hear it. Every group
+// below shares the "key" select, so picking here retargets them all
+function renderKeys(row) {
+  const [lo, hi] = schema.keyRange, marks = schema.keyMarks || {};
+  const shared = "key", selK = `${schema.id}.sel.@${shared}`;
+  selKey = Number(lsGet(selK, "36"));
+  if (!(selKey >= lo && selKey <= hi)) selKey = Math.min(hi, Math.max(lo, 36));
+  const name = h("b", { class: "kname" }), wave = h("span", { class: "kwave" });
+  const strip = h("div", { class: "kstrip" });
+  const btns = new Map();
+  for (let n = lo; n <= hi; n++) {
+    const black = [1, 3, 6, 8, 10].includes(n % 12);
+    const p = byKey.get(`k${n}Switch`);
+    const b = h("button", { class: `kkey${black ? " blk" : ""}`, title: `${fmt({ display: "note" }, n)}${marks[n] ? ` · ${marks[n]}` : ""}`,
+      onpointerdown: (e) => { e.preventDefault(); selectKey(n); noteOn(`strip`, n, 100); },
+      onpointerup: () => noteOff("strip"), onpointerleave: () => noteOff("strip") },
+      n % 12 === 0 ? h("span", { class: "koct" }, fmt({ display: "note" }, n)) : null,
+      marks[n] ? h("span", { class: "kmark" }, marks[n]) : null);
+    if (p) register(p.key, { update: (v) => b.classList.toggle("off", v === 0) }), b.classList.toggle("off", values[p.key] === 0);
+    btns.set(n, b); strip.append(b);
+  }
+  // the selected key's name + wave, kept current as its wave changes
+  let unbind = [];
+  const describe = () => {
+    name.textContent = fmt({ display: "note" }, selKey) + (marks[selKey] ? ` · ${marks[selKey]}` : "");
+    const wp = byKey.get(`k${selKey}WaveNumber`), on = values[`k${selKey}Switch`] !== 0;
+    wave.textContent = !on ? "off" : wp && values[wp.key] != null ? fmt(wp, values[wp.key]) : "";
+  };
+  const watch = () => {
+    unbind.forEach((u) => u());
+    unbind = [`k${selKey}WaveNumber`, `k${selKey}WaveGroup`, `k${selKey}WaveGroupId`, `k${selKey}Switch`].map((k) => register(k, { update: describe }));
+  };
+  selectKey = (n) => {
+    if (!inKeys(n) || n === selKey) return;
+    btns.get(selKey)?.classList.remove("sel");
+    selKey = n; lsSet(selK, String(n));
+    btns.get(n)?.classList.add("sel");
+    for (const fn of sharedSelects.get(shared) || []) fn(String(n));
+    watch(); describe();
+  };
+  btns.get(selKey)?.classList.add("sel");
+  lsSet(selK, String(selKey));
+  watch(); describe();
+  return h("fieldset", { class: "grp keys" }, h("legend", {}, row.title || "keys", " · ", name, " ", wave), strip);
 }
 
 // the unit's other page's program names (the JV patch page reads them): { "bank-prog": name }
@@ -471,6 +522,7 @@ const held = new Map();
 const sounding = (ch, n) => [...held.values()].some((h) => h.ch === ch && h.n === n);
 function noteOn(id, n, vel = 100) {
   if (held.has(id)) return;
+  if (id !== "strip" && inKeys(n)) selectKey(n); // drums: playing a key picks it
   const ch = noteChannel();
   held.set(id, { ch, n });
   midi.noteOn(ch, n, vel);
@@ -1007,7 +1059,7 @@ async function switchMode(id) {
   if (id === schema.id || connecting) return;
   const target = devOf(id), mp = byKey.get(schema.modeParam || "sysPanelMode");
   allNotesOff();
-  if (mp && target?.panelMode != null && driver) {
+  if (mp && target?.panelMode != null && driver && target.panelMode !== schema.panelMode) {
     driver.sendParam(mp, target.panelMode);
     await new Promise((r) => setTimeout(r, midi.drainMs() + 250)); // the JV reloads its sound
   }
@@ -1068,7 +1120,7 @@ async function runConnect() {
       // the unit is in another page's mode: open that page (once), or say edits won't be heard
       const mp = byKey.get(schema.modeParam || "sysPanelMode"), unitMode = mp && v[mp.key];
       if (schema.panelMode != null && unitMode != null && unitMode !== schema.panelMode) {
-        const other = family(schema.id).find((d) => d.panelMode === unitMode), modeName = String(fmt(mp, unitMode)).toLowerCase();
+        const other = family(schema.id).find((d) => d.panelMode === unitMode && !d.noFollow), modeName = String(fmt(mp, unitMode)).toLowerCase();
         if (other && followMode) {
           step(`the ${devOf(baseOf(schema.id))?.name ?? schema.name} is in ${modeName} mode — opening the ${other.modeLabel || other.name} page`).ok();
           lsSet(`${baseOf(other.id)}.mode`, other.id);
@@ -1333,12 +1385,18 @@ const folderOf = (id) => { const d = devices.find((x) => x.id === id); return d?
 const ROLES = ["drum", "bass", "lead", "pad", "texture"];
 let sqRole = lsGet("seq.role", "lead"), sqSeq = 0;
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-const presetName = () => schema.partCount ? partPatch(selPart).name || `part ${selPart}`
+const presetName = () => schema.keyRange ? [nameString(), fmt({ display: "note" }, selKey), schema.keyMarks?.[selKey]].filter(Boolean).join(" ")
+  : schema.partCount ? partPatch(selPart).name || `part ${selPart}`
   : nameString() || (navBanks().length ? slotName(cur.bank, cur.prog) : "");
 
 // what the instrument file will hold, and why the program might be left out
 function instrumentDraft() {
   const ch = noteChannel();
+  // a drum key: the kit's channel, that one note
+  if (schema.keyRange) {
+    const label = $("#sq-name").value.trim();
+    return { label, id: slug(label), port: midi.output?.name || null, ch, pointer: null, note: selKey, why: "key" };
+  }
   // a performance part: the part's channel, and its patch called up there (bank select + PC)
   if (schema.partCount) {
     const pp = partPatch(selPart), label = $("#sq-name").value.trim();
@@ -1359,6 +1417,7 @@ function instrumentDraft() {
 function openInstrument() {
   if (!midi.output) return status("pick the synth's MIDI out first — the instrument plays on that port", true);
   $("#sq-name").value = [devOf(baseOf(schema.id))?.name ?? schema.name, presetName()].filter(Boolean).join(" - ");
+  sqRole = schema.keyRange ? "drum" : lsGet("seq.role", "lead"); // drum keys default to drum; other pages keep the last pick
   $("#sq-roles").replaceChildren(...ROLES.map((r) => h("button", { "data-r": r, onclick: () => { sqRole = r; describeInstrument(); } }, r)));
   $("#seqdlg").showModal();
   describeInstrument();
@@ -1380,6 +1439,7 @@ async function describeInstrument() {
     if (dirty && driver.writeProgram) msg.append("Your edits aren't stored on the synth yet: store them to that slot, or Sequence calls up the stored version. ");
   } else if (d.why === "none") msg.append("This unit has no programs edit can pick, so Sequence plays it as it's set. ");
   else if (d.why === "channel") msg.append("Its programs change on a different channel from its notes, so Sequence plays it without calling a program up. ");
+  else if (d.why === "key") msg.append("Every step plays ", h("b", {}, fmt({ display: "note" }, d.note)), ` (note ${d.note}) — this key of whatever kit part 10 has loaded, so store the kit and the performance. `);
   else if (d.why === "part") msg.append(`Part ${d.part}'s patch is on a card or expansion board Sequence can't call up, so it plays whatever the part has loaded. `);
   else msg.append("Sequence can't call up this unit's programs (it doesn't use plain bank select + program change), so it plays whatever is loaded. ");
   if (!d.id) return;
@@ -1392,11 +1452,11 @@ async function describeInstrument() {
 async function saveInstrument() {
   const d = instrumentDraft();
   if (!d.id) return;
-  lsSet("seq.role", sqRole);
+  if (!schema.keyRange) lsSet("seq.role", sqRole);
   const instrument = {
     id: d.id, label: d.label, role: sqRole, channel: d.ch, portName: d.port,
     program: d.pointer?.program ?? null, bankMSB: d.pointer?.msb ?? null, bankLSB: d.pointer?.lsb ?? null,
-    fixedNote: null,
+    fixedNote: d.note ?? null,
   };
   try {
     await rackCall("rack_save_instrument", { id: d.id, json: JSON.stringify({ schema: "newspeech.midiinstrument", version: 1, instrument }, null, 2) + "\n" });
@@ -1540,8 +1600,11 @@ async function doStore() {
     setStale(false);
     pickBank = null; renderProgPick();
     $("#storedlg").close();
+    // JV drums: point part 10 at the kit just stored, so reloading the performance keeps it
+    if (schema.storeSelects) { driver.programChange(bank, prog); setCurrent(bank, prog); }
     const how = driver.keepsLibrary ? "kept in edit's library" : driver.canRead === false ? "saved on the pedal (it can't confirm) · edit's copy kept" : "verified";
-    status(`stored “${nameString()}” in ${where} — ${how}` + (stOld.empty ? "" : ` · old “${stOld.name}” backed up`));
+    status(`stored “${nameString()}” in ${where} — ${how}` + (stOld.empty ? "" : ` · old “${stOld.name}” backed up`)
+      + (schema.storeSelects ? ` · ${schema.storeSelects}` : ""));
   } catch (e) {
     $("#st-msg").textContent = e.message;
     $("#st-go").disabled = false;
