@@ -58,7 +58,11 @@ const status = (msg, err = false) => { const s = $("#status"); s.textContent = m
 const isName = (p) => p.display === "char" || p.display === "ascii";
 function fmt(p, v) {
   if (v == null) return "—";
-  if (p.options) return p.options[v - p.min] ?? v;
+  if (p.options) {
+    const o = p.options[v - p.min] ?? v, on = p.optionNames;
+    const nm = on && v >= on.from && v <= on.to ? patchNames()[`${on.bank}-${v - on.from}`] : null;
+    return nm ? `${o} ${nm}` : o;
+  }
   if (p.display === "note") return NOTE[v % 12] + (Math.floor(v / 12) + (schema.noteOctaveBase ?? 0));
   if (p.display === "wave") return waveName(p, v);
   if (isName(p)) return String.fromCharCode(v);
@@ -222,13 +226,15 @@ function renderParts(row) {
   const sums = Object.entries(schema.sums || {});
   for (const [name, max] of sums) {
     const ps = schema.params.filter((p) => p.sum === name);
-    const draw = () => { const t = ps.reduce((a, p) => a + (values[p.key] || 0), 0); total.textContent = ` · ${t} of ${max} voices reserved`; };
+    const draw = () => { const t = ps.reduce((a, p) => a + (values[p.key] || 0), 0); total.textContent = ` · ${t} of ${max} ${schema.sumLabel || "voices"} reserved`; };
     ps.forEach((p) => register(p.key, { update: draw }));
     draw();
   }
   return h("fieldset", { class: "grp parts" }, h("legend", {}, row.title || "parts", total), head, body);
 }
 
+// the param naming a drum key's sound (JV: its wave; D-110: its tone)
+const keyWave = (n) => (schema.keyWave || "k{n}WaveNumber").replace("{n}", n);
 // a drum kit's keys as a strip (B1–E7 on the JV): click one to edit and hear it. Every group
 // below shares the "key" select, so picking here retargets them all
 function renderKeys(row) {
@@ -241,25 +247,26 @@ function renderKeys(row) {
   const btns = new Map();
   for (let n = lo; n <= hi; n++) {
     const black = [1, 3, 6, 8, 10].includes(n % 12);
-    const p = byKey.get(`k${n}Switch`);
+    const p = byKey.get(`k${n}Switch`) || byKey.get(keyWave(n));
     const b = h("button", { class: `kkey${black ? " blk" : ""}`, title: `${fmt({ display: "note" }, n)}${marks[n] ? ` · ${marks[n]}` : ""}`,
       onpointerdown: (e) => { e.preventDefault(); selectKey(n); noteOn(`strip`, n, 100); },
       onpointerup: () => noteOff("strip"), onpointerleave: () => noteOff("strip") },
       n % 12 === 0 ? h("span", { class: "koct" }, fmt({ display: "note" }, n)) : null,
       marks[n] ? h("span", { class: "kmark" }, marks[n]) : null);
-    if (p) register(p.key, { update: (v) => b.classList.toggle("off", v === 0) }), b.classList.toggle("off", values[p.key] === 0);
+    const isOff = (v) => (p?.key === keyWave(n) ? schema.keyOffValue != null && v === schema.keyOffValue : v === 0);
+    if (p) register(p.key, { update: (v) => b.classList.toggle("off", isOff(v)) }), b.classList.toggle("off", isOff(values[p.key]));
     btns.set(n, b); strip.append(b);
   }
   // the selected key's name + wave, kept current as its wave changes
   let unbind = [];
   const describe = () => {
     name.textContent = fmt({ display: "note" }, selKey) + (marks[selKey] ? ` · ${marks[selKey]}` : "");
-    const wp = byKey.get(`k${selKey}WaveNumber`), on = values[`k${selKey}Switch`] !== 0;
+    const wp = byKey.get(keyWave(selKey)), on = values[`k${selKey}Switch`] !== 0 && !(schema.keyOffValue != null && values[keyWave(selKey)] === schema.keyOffValue);
     wave.textContent = !on ? "off" : wp && values[wp.key] != null ? fmt(wp, values[wp.key]) : "";
   };
   const watch = () => {
     unbind.forEach((u) => u());
-    unbind = [`k${selKey}WaveNumber`, `k${selKey}WaveGroup`, `k${selKey}WaveGroupId`, `k${selKey}Switch`].map((k) => register(k, { update: describe }));
+    unbind = [...new Set([keyWave(selKey), `k${selKey}WaveGroup`, `k${selKey}WaveGroupId`, `k${selKey}Switch`])].map((k) => register(k, { update: describe }));
   };
   selectKey = (n) => {
     if (!inKeys(n) || n === selKey) return;
@@ -277,12 +284,13 @@ function renderKeys(row) {
 
 // the unit's other page's program names (the JV patch page reads them): { "bank-prog": name }
 function patchNames() { try { return JSON.parse(lsGet(`${baseOf(schema.id)}.names`, "{}")); } catch { return {}; } }
+// a program's name in one of the schema's part-bank lists: its own names, or the unit's other page's
+const bankName2 = (b, k) => b?.names?.[k] ?? (b?.namesFrom != null ? patchNames()[`${b.namesFrom}-${k}`] : null) ?? null;
 // a part's patch as the schema's bank list knows it (null bank = card / expansion number)
 function partPatch(n) {
   const list = (n === schema.rhythmPart ? schema.rhythmBanks : schema.patchBanks) || [];
   const num = values[`p${n}Number`], b = list.find((x) => x.group === values[`p${n}Group`] && x.id === values[`p${n}GroupId`]) || null;
-  const name = b?.namesFrom != null ? patchNames()[`${b.namesFrom}-${num}`] : null;
-  return { list, b, num, name, label: b ? `${b.label} · ${String(num + 1).padStart(3, "0")}` : `#${String(num + 1).padStart(3, "0")}` };
+  return { list, b, num, name: bankName2(b, num), label: b ? `${b.label} · ${String(num + 1).padStart(3, "0")}` : `#${String(num + 1).padStart(3, "0")}` };
 }
 
 // a bordered group: legend in the border, one cell per control, label under each
@@ -290,8 +298,8 @@ function renderGroup(g) {
   const cells = h("div", { class: "cells" });
   const el = g.part
     ? h("div", { class: "partrow", "data-part": g.part, onpointerdown: () => selectPart(g.part) },
-      h("button", { class: "pnum", title: g.part === schema.rhythmPart ? "part 10 — rhythm (drum kit)" : `part ${g.part} — click to play it` },
-        String(g.part).padStart(2, "0"), g.part === schema.rhythmPart ? h("i", {}, "rhy") : null), cells)
+      h("button", { class: "pnum", title: g.part === schema.rhythmPart ? `${schema.rhythmLabel ? "rhythm part" : `part ${g.part}`} — rhythm (drum kit)` : `part ${g.part} — click to play it` },
+        g.part === schema.rhythmPart && schema.rhythmLabel ? schema.rhythmLabel : String(g.part).padStart(2, "0"), g.part === schema.rhythmPart ? h("i", {}, "rhy") : null), cells)
     : h("fieldset", { class: "grp" }, h("legend", {}, g.title), cells);
 
   const opts = g.select?.options || [{ label: "", vars: {} }];
@@ -324,9 +332,14 @@ function renderGroup(g) {
       if (c.as === "select") { add(selectCell()); continue; }
       if (c.as === "env") { add(envCell(c, c.keys.map((k) => resolve(k)[0]).filter(Boolean))); continue; }
       if (c.as === "steps") { add(stepsCell(c, stepKeys(c).map((k) => resolve(k)[0]).filter(Boolean))); continue; }
-      if (c.as === "patch") { add(patchCell(c, c.keys.map((k) => resolve(k)[0]).filter(Boolean))); continue; }
+      if (c.as === "patch") {
+        const pk = c.keys.map((k) => resolve(k)[0]).filter(Boolean);
+        add(pk.length ? patchCell(c, pk) : h("div", { class: "cell emptycell" }, g.part === schema.rhythmPart ? h("span", { class: "rhynote" }, "rhythm setup") : null));
+        continue;
+      }
       const ps = resolve(c.k);
       if (ps.length) add(control(c, ps));
+      else if (g.part) add(h("div", { class: "cell emptycell" }));
     }
   }
 
@@ -376,7 +389,7 @@ function renderGroup(g) {
       return bindAll(ps, { update: (v) => btns.forEach((b, i) => b.classList.toggle("on", vals[i] === v)), changed: (on) => cell.classList.toggle("changed", on), flash: () => flash(cell) }, cell);
     }
     if (as === "pick") {
-      const optionList = () => (p.options || Array.from({ length: p.max - p.min + 1 }, (_, i) => fmt(p, p.min + i))).map((o, i) => new Option(o, p.min + i))
+      const optionList = () => Array.from({ length: p.options ? p.options.length : p.max - p.min + 1 }, (_, i) => fmt(p, p.min + i)).map((o, i) => new Option(o, p.min + i))
         .filter((o) => !c.values || c.values.includes(Number(o.value)));
       const sel = h("select", { class: "box", onchange: (e) => { begin(); write(Number(e.target.value)); end(); }, onpointerenter: hover }, optionList());
       const cell = h("label", { class: "cell pickcell", title: p.name }, sel, h("span", { class: "clabel" }, c.label));
@@ -394,28 +407,27 @@ function renderGroup(g) {
   // a part's patch: bank + patch pickers over the part's patch group, group ID and number
   // (the driver sends the three together). Names come from the unit's patch page.
   function patchCell(c, ps) {
-    const [gp, ip, np] = ps;
+    const [gp, ip, np] = ps.length === 2 ? [ps[0], null, ps[1]] : ps;
     const bankSel = h("select", { class: "box pbank", title: "bank" });
     const progSel = h("select", { class: "box pprog", title: "patch" });
     const cell = h("div", { class: "cell patchcell" }, h("div", { class: "patchpick" }, bankSel, progSel), h("span", { class: "clabel" }, c.label));
     let shown = null;
     const draw = () => {
       const { list, b } = partPatch(g.part), bi = b ? list.indexOf(b) : -1;
-      const key = `${bi}|${values[gp.key]}|${values[ip.key]}`;
+      const key = `${bi}|${values[gp.key]}|${ip ? values[ip.key] : ""}`;
       if (key !== shown) { // the lists only change with the bank
         shown = key;
-        const other = `${String(gp.options?.[values[gp.key] - gp.min] ?? "?").toLowerCase()} ${values[ip.key]}`;
+        const other = `${String(gp.options?.[values[gp.key] - gp.min] ?? "?").toLowerCase()}${ip ? ` ${values[ip.key]}` : ""}`;
         bankSel.replaceChildren(...list.map((x, i) => new Option(x.label, i)), ...(bi < 0 ? [new Option(other, -1)] : []));
-        const nm = b?.namesFrom != null ? patchNames() : {};
         const count = b?.count ?? np.max + 1;
-        progSel.replaceChildren(...Array.from({ length: count }, (_, k) => new Option(`${String(k + 1).padStart(3, "0")}  ${b ? nm[`${b.namesFrom}-${k}`] ?? "" : ""}`.trimEnd(), k)));
+        progSel.replaceChildren(...Array.from({ length: count }, (_, k) => new Option(`${String(k + 1).padStart(3, "0")}  ${bankName2(b, k) ?? ""}`.trimEnd(), k)));
       }
       bankSel.value = String(bi); progSel.value = String(values[np.key]);
     };
     bankSel.onchange = () => {
       const { list } = partPatch(g.part), b = list[Number(bankSel.value)];
       if (!b) return;
-      begin(); setValue(gp, b.group); setValue(ip, b.id); setValue(np, Math.min(values[np.key] ?? 0, b.count - 1)); end();
+      begin(); setValue(gp, b.group); if (ip) setValue(ip, b.id); setValue(np, Math.min(values[np.key] ?? 0, b.count - 1)); end();
     };
     progSel.onchange = () => { begin(); setValue(np, Number(progSel.value)); end(); };
     const changed = () => cell.classList.toggle("changed", ps.some((p) => saved[p.key] != null && saved[p.key] !== values[p.key]));
@@ -514,7 +526,7 @@ async function getFromSynth() {
 
 // test notes go to the editor channel, unless the schema names a param holding a part's receive
 // channel (U-110: ch 16 is control-only, part 1 listens on its own RCV CH)
-const noteChannel = () => { const k = schema.noteChannelParam?.replace("{part}", selPart); return k && values[k] != null ? values[k] : channel(); };
+const noteChannel = () => { const k = schema.noteChannelParam?.replace("{part}", selPart); return k && values[k] != null && values[k] < 16 ? values[k] : channel(); };
 // polyphonic: one entry per source (a computer key, or "hold" for space / the hold button), each
 // remembering the channel + note it started with so an octave or channel change mid-hold still
 // releases the right note
@@ -604,7 +616,7 @@ async function selectDevice(id) {
   selPart = Math.max(1, Math.min(schema.partCount || 1, Number(lsGet(`${schema.id}.part`, "1")) || 1));
   renderModes();
   $("#ch").value = channel() + 1;
-  $("#pname").hidden = !nameParams().length;
+  $("#pname").closest(".cell").hidden = !nameParams().length; // D-110 rhythm setup: no name
   $("#hold").closest(".cell").hidden = !!schema.noNotes; // effects pedals: no test note
   document.body.classList.toggle("noread", driver.canRead === false);
   document.body.classList.toggle("canwrite", !!driver.writeProgram);
@@ -725,7 +737,7 @@ async function boot() {
 const progBase = () => (schema?.programs?.zeroBased ? 0 : 1);
 // perBank: one flat run of program numbers the unit shows as bank·slot (Texture Lab: 8 × 16 → 2·05)
 const pad3 = (n) => { const per = schema?.programs?.perBank;
-  if (per) return `${Math.floor(n / per) + 1}·${String((n % per) + 1).padStart(2, "0")}`;
+  if (per) return `${Math.floor(n / per) + 1}·${String((n % per) + 1).padStart(per >= 10 ? 2 : 1, "0")}`; // D-110: 8 × 8 → 1·5 (I-15)
   return schema?.programs?.zeroBased ? String(n).padStart(2, "0") : String(n + 1).padStart(3, "0"); };
 const slotKey = (b, p) => `${b}-${p}`;
 const banks = () => schema.programs?.banks || [];
@@ -1052,7 +1064,8 @@ function renderModes() {
   const fam = family(schema.id);
   $("#modes").hidden = fam.length < 2;
   $("#modes").replaceChildren(...fam.map((d) => h("button", { class: d.id === schema.id ? "on" : "",
-    title: d.id === schema.id ? `editing the ${d.modeLabel || d.name}` : `put the ${schema.name.replace(/ performance$/i, "")} in ${d.modeLabel || d.name} mode and edit that`,
+    title: d.id === schema.id ? `editing the ${d.modeLabel || d.name}` : d.panelMode == null ? `edit the ${devOf(baseOf(schema.id))?.name ?? schema.name}'s ${d.modeLabel || d.name}`
+      : `put the ${schema.name.replace(/ performance$/i, "")} in ${d.modeLabel || d.name} mode and edit that`,
     onclick: () => switchMode(d.id) }, d.modeLabel || d.name)));
 }
 async function switchMode(id) {
@@ -1385,7 +1398,8 @@ const folderOf = (id) => { const d = devices.find((x) => x.id === id); return d?
 const ROLES = ["drum", "bass", "lead", "pad", "texture"];
 let sqRole = lsGet("seq.role", "lead"), sqSeq = 0;
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-const presetName = () => schema.keyRange ? [nameString(), fmt({ display: "note" }, selKey), schema.keyMarks?.[selKey]].filter(Boolean).join(" ")
+const keySound = () => { const p = byKey.get(keyWave(selKey)); return p?.options ? String(fmt(p, values[p.key])).replace(/^[a-z]\d\d\s+/i, "") : ""; };
+const presetName = () => schema.keyRange ? [nameString(), fmt({ display: "note" }, selKey), schema.keyMarks?.[selKey] ?? keySound()].filter(Boolean).join(" ")
   : schema.partCount ? partPatch(selPart).name || `part ${selPart}`
   : nameString() || (navBanks().length ? slotName(cur.bank, cur.prog) : "");
 
@@ -1400,9 +1414,10 @@ function instrumentDraft() {
   // a performance part: the part's channel, and its patch called up there (bank select + PC)
   if (schema.partCount) {
     const pp = partPatch(selPart), label = $("#sq-name").value.trim();
-    const pointer = pp.b && pp.num < 128 ? { ch, msb: pp.b.msb ?? null, lsb: pp.b.lsb ?? null, program: pp.num } : null;
+    // D-110 (partProgram false): a part's tone can't be called up by program change
+    const pointer = schema.partProgram !== false && pp.b && pp.num < 128 ? { ch, msb: pp.b.msb ?? null, lsb: pp.b.lsb ?? null, program: pp.num } : null;
     return { label, id: slug(label), port: midi.output?.name || null, ch, pointer, part: selPart, what: `${pp.label}${pp.name ? ` ${pp.name}` : ""}`,
-      rxpc: values[`p${selPart}RxPC`] === 1, why: pointer ? null : "part" };
+      rxpc: values[`p${selPart}RxPC`] === 1, why: pointer ? null : schema.partProgram === false ? "patchpart" : "part" };
   }
   const p = navBanks().length ? driver.pointer?.(cur.bank, cur.prog) ?? null : null;
   const usable = p && p.ch === ch;
@@ -1439,7 +1454,8 @@ async function describeInstrument() {
     if (dirty && driver.writeProgram) msg.append("Your edits aren't stored on the synth yet: store them to that slot, or Sequence calls up the stored version. ");
   } else if (d.why === "none") msg.append("This unit has no programs edit can pick, so Sequence plays it as it's set. ");
   else if (d.why === "channel") msg.append("Its programs change on a different channel from its notes, so Sequence plays it without calling a program up. ");
-  else if (d.why === "key") msg.append("Every step plays ", h("b", {}, fmt({ display: "note" }, d.note)), ` (note ${d.note}) — this key of whatever kit part 10 has loaded, so store the kit and the performance. `);
+  else if (d.why === "key") msg.append("Every step plays ", h("b", {}, fmt({ display: "note" }, d.note)), ` (note ${d.note}) — ${schema.keyNote || "this key of whatever kit part 10 has loaded, so store the kit and the performance."} `);
+  else if (d.why === "patchpart") msg.append(`Sequence plays part ${schema.rhythmLabel && d.part === schema.rhythmPart ? schema.rhythmLabel : d.part} as the current patch sets it up — store the patch so it's there after a power cycle. `);
   else if (d.why === "part") msg.append(`Part ${d.part}'s patch is on a card or expansion board Sequence can't call up, so it plays whatever the part has loaded. `);
   else msg.append("Sequence can't call up this unit's programs (it doesn't use plain bank select + program change), so it plays whatever is loaded. ");
   if (!d.id) return;

@@ -36,11 +36,16 @@ function selectProgram(midi, ch, bank, prog) {
   midi.send([0xc0 | ch, prog & 127]);
 }
 
+// what Sequence sends to call a program up (a MIDI instrument's bank + program), for drivers
+// whose program change is plain bank select + PC: { ch, msb, lsb, program }. A driver without
+// pointer() selects programs some other way (SysEx, two PCs, NRPN) Sequence can't send.
+const plainPointer = (ch, bank, program) => ({ ch: ch & 15, msb: bank?.msb ?? null, lsb: bank?.lsb ?? null, program: program & 127 });
+
 // which schema transports have a driver yet (the rack shows others as "driver coming")
-export const TRANSPORTS = ["nrpn", "roland", "yamaha", "ensoniq", "emax", "yamaha4op", "oberheim", "korg", "tclite", "pro800", "obne", "liven"];
+export const TRANSPORTS = ["nrpn", "roland", "yamaha", "ensoniq", "emax", "yamaha4op", "oberheim", "korg", "tclite", "pro800", "obne", "meris", "liven"];
 
 // units that never answer: they need a MIDI out only (the rack card + connect skip the in port)
-export const OUT_ONLY = ["obne", "tclite"];
+export const OUT_ONLY = ["obne", "meris", "tclite"];
 
 // prefs: { get(key), set(key, value) } — per-device settings a driver learns (Yamaha device #)
 export function makeDriver(schema, midi, getChannel, prefs) {
@@ -53,7 +58,7 @@ export function makeDriver(schema, midi, getChannel, prefs) {
   if (schema.transport === "oberheim") return oberheimDriver(schema, midi, getChannel, prefs);
   if (schema.transport === "tclite") return tcLiteDriver(schema, midi, getChannel, prefs);
   if (schema.transport === "pro800") return pro800Driver(schema, midi, getChannel);
-  if (schema.transport === "obne") return obneDriver(schema, midi, getChannel, prefs);
+  if (schema.transport === "obne" || schema.transport === "meris") return obneDriver(schema, midi, getChannel, prefs);
   if (schema.transport === "liven") return livenDriver(schema, midi, getChannel, prefs);
   if (schema.transport === "korg") return schema.korg.modelId === 0x28 ? wavestationDriver(schema, midi, getChannel, prefs) : korgDwDriver(schema, midi, getChannel, prefs);
   throw new Error(`no driver for transport "${schema.transport}" yet`);
@@ -109,6 +114,7 @@ function nrpnDriver(schema, midi, getChannel) {
     },
 
     programChange(bi, prog) { selectProgram(midi, getChannel(), schema.programs.banks[bi], prog); },
+    pointer(bi, prog) { return plainPointer(getChannel(), schema.programs.banks[bi], prog); },
 
     // read one stored slot without changing what the synth is playing
     async requestProgram(bi, prog) {
@@ -250,10 +256,16 @@ function rolandDriver(schema, midi, getChannel, prefs) {
   // stored memory: JV = the temp block's first two address bytes → (11, n);
   // LA = base + n × stride, one block per slot
   const memOf = (bi) => R.userMemory?.[bank(bi).memory];
+  // memory laid out differently from the temp areas (D-110 patch: system area + 9 timbre
+  // areas live, one 128-byte record stored): each param carries its memOffset
+  const memParams = schema.params.filter((p) => p.memOffset != null).map((p) => ({ ...p, offset: p.memOffset }));
+  const memValues = (data) => Object.fromEntries(memParams.map((p) => [p.key, read(p, data)]));
   function slotBlocks(bi, prog) {
     const mem = memOf(bi);
+    if (mem?.mapped) return [{ b: null, mapped: true, at: toInt(mem.base) + prog * mem.stride, size: mem.size }];
     if (mem) return [{ b: patchBlocks.find((x) => x.size === mem.size) || null, at: toInt(mem.base) + prog * mem.stride, size: mem.size }];
-    return patchBlocks.map((b) => ({ b, at: toInt([R.userPatchFirstByte, prog, ...b.base.slice(2)]), size: b.size }));
+    // slotOffset: where the bank's slot 0 sits (JV user rhythm sets start at 10 40)
+    return patchBlocks.map((b) => ({ b, at: toInt([R.userPatchFirstByte, prog + (bank(bi).slotOffset || 0), ...b.base.slice(2)]), size: b.size }));
   }
   const needDump = (bi) => { if (!bank(bi)?.dump) throw new Error(`${bank(bi)?.label ?? "that bank"} can't be read over MIDI`); };
   const nameFrom = (data) => String.fromCharCode(...data.slice(0, 10).map((c) => (c >= 32 && c < 127 ? c : 32))).trim();
@@ -270,8 +282,13 @@ function rolandDriver(schema, midi, getChannel, prefs) {
 
   // packages: several params the synth only accepts together (D-110 partial reserve)
   const pkgFor = (p) => Object.values(R.packages || {}).find((k) => k.block === p.block && p.offset >= k.offset && p.offset < k.offset + k.size);
+  // a package goes out once after every param edited in the same pass has landed in the
+  // mirror (a JV part's patch group + ID + number: sent one at a time, the part would load
+  // two wrong patches on the way)
+  const pkgQueue = new Set();
+  const flushPkgs = () => { for (const k of pkgQueue) { const b = blockOf.get(k.block); dt1(b.at + k.offset, bytesOf(b).slice(k.offset, k.offset + k.size)); } pkgQueue.clear(); };
 
-  return {
+  const api = {
     sendParam(p, v) {
       const b = blockOf.get(p.block), data = bytesOf(b);
       write(p, v, data);
@@ -285,8 +302,8 @@ function rolandDriver(schema, midi, getChannel, prefs) {
         return dt1(toInt(R.liveName.address), data.slice(first, first + R.liveName.size));
       }
       const pk = pkgFor(p);
-      const [o, n] = pk ? [pk.offset, pk.size] : [p.offset, width(p)];
-      dt1(b.at + o, data.slice(o, o + n));
+      if (pk) { if (!pkgQueue.size) queueMicrotask(flushPkgs); pkgQueue.add(pk); return; }
+      dt1(b.at + p.offset, data.slice(p.offset, p.offset + width(p)));
     },
     sendPatch(values) {
       for (const b of patchBlocks) {
@@ -301,7 +318,11 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       for (const b of patchBlocks) { const r = await rq1(b.at, b.size); mirror[b.name] = r.data; readOnce.add(b.name); valuesFrom(b, r.data, values); syx.push(...r.raw); }
       // context (part setup, system): shown and editable, never sent as part of a patch
       for (const b of contextBlocks) { try { const r = await rq1(b.at, b.size); mirror[b.name] = r.data; valuesFrom(b, r.data, values); } catch {} }
-      return { values, syx };
+      // where the edit buffer came from, when the unit says (JV drums: part 10's kit pointer)
+      const c = R.current;
+      const bi = c ? schema.programs.banks.findIndex((bk) => bk.select?.data?.[0] === values[c.groupKey] && bk.select?.data?.[1] === values[c.idKey]) : -1;
+      const at = bi >= 0 && values[c.numKey] < bank(bi).count ? { bank: bi, prog: values[c.numKey] } : undefined;
+      return { values, syx, at };
     },
 
     async probe() { await this.requestName(); return true; },
@@ -328,9 +349,14 @@ function rolandDriver(schema, midi, getChannel, prefs) {
     programChange(bi, prog) {
       if (moveTo(bi, prog)) return; // S-330: just retarget, nothing sent
       const sel = bank(bi).select;
+      // D-110 patches: read the stored record and write it into the live areas (a PC would
+      // need the panel-only control channel)
+      if (sel?.type === "memory") return api.requestProgram(bi, prog).then((r) => api.sendPatch(r.values));
       if (sel?.type === "dt1") dt1(toInt(sel.address), sel.data.map((x) => (x === "prog" ? prog : x)));
       else selectProgram(midi, getChannel(), bank(bi), prog + (sel?.offset || 0));
     },
+    // dt1 selects and S-330 slots don't go over bank select + PC
+    pointer(bi, prog) { const sel = bank(bi)?.select; return sel?.type && sel.type !== "pc" ? null : plainPointer(getChannel(), bank(bi), prog + (sel?.offset || 0)); },
 
     // whole bank in one request (bank.bankDump) — sliced into slots; cached for
     // a few seconds so store's read-first + read-back don't each take 6 s
@@ -359,7 +385,8 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       for (const s of slotBlocks(bi, prog)) {
         const r = await rq1(s.at, s.size);
         syx.push(...r.raw);
-        if (s.b) { data[s.b.name] = r.data; valuesFrom(s.b, r.data, values); }
+        if (s.mapped) { data.mem = r.data; Object.assign(values, memValues(r.data)); name = nameFrom(r.data); }
+        else if (s.b) { data[s.b.name] = r.data; valuesFrom(s.b, r.data, values); }
         else name ||= nameFrom(r.data); // patches/timbres: raw, backup only
       }
       return { values, data, syx, name: name || undefined };
@@ -369,6 +396,11 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       if (!bank(bi)?.write) throw new Error(`${bank(bi)?.label ?? "that bank"} is read-only`);
       const sent = {};
       for (const s of slotBlocks(bi, prog)) {
+        if (s.mapped) {
+          const bytes = new Array(s.size).fill(0);
+          for (const p of memParams) if (values[p.key] != null) write(p, values[p.key], bytes);
+          sent.mem = bytes; dt1(s.at, bytes); continue;
+        }
         if (!s.b) continue;
         if (R.requireReadBeforeWrite && !readOnce.has(s.b.name)) throw new Error("read the tone from the unit first (get)");
         sent[s.b.name] = withValues(s.b, values); fixDerived(s.b, sent[s.b.name]); dt1(s.at, sent[s.b.name]);
@@ -377,6 +409,7 @@ function rolandDriver(schema, midi, getChannel, prefs) {
     },
 
     sameProgram(a, b) {
+      if (a.mem || b.mem) return !!(a.mem && b.mem) && memParams.every((p) => read(p, a.mem) === read(p, b.mem));
       return patchBlocks.filter((blk) => a[blk.name] && b[blk.name]).every((blk) =>
         paramsOf.get(blk.name).every((p) => read(p, a[blk.name]) === read(p, b[blk.name])));
     },
@@ -398,6 +431,7 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       return out;
     },
   };
+  return api;
 }
 
 // Yamaha SY/TG55 (AWM2). Param change F0 43 1n 35 G S H P V1 V2 F7; voice
@@ -662,6 +696,7 @@ function ensoniqDriver(schema, midi, getChannel, prefs) {
     },
 
     programChange(bi, prog) { midi.send([0xc0 | getChannel(), (prog + (bank(bi).select?.offset || 0)) & 127]); page = null; },
+    pointer(bi, prog) { return plainPointer(getChannel(), null, prog + (bank(bi).select?.offset || 0)); },
 
     async requestProgram(bi, prog) {
       if (!bank(bi)?.dump) throw new Error(`${bank(bi)?.label ?? "that bank"} can't be read over MIDI`);
@@ -943,6 +978,7 @@ function yamaha4opDriver(schema, midi, getChannel, prefs) {
       else { midi.send([0xf0, 0x43, 0x10 | ch(), 0x10, 0x7f, 0x7f, (mem >> 7) & 127, mem & 127, 0xf7]); await sleep(70); await play(); midi.send([0xc0 | ch(), 127]); }
       enable = 0x0f; await sleep(150);
     },
+    pointer(bi, prog) { const mem = (bank(bi).select?.memBase || 0) + prog; return mem < 128 ? plainPointer(ch(), null, mem) : null; },
 
     async requestProgram(bi, prog) {
       if (!bank(bi)?.dump) throw new Error(`${bank(bi)?.label ?? "that bank"} can't be read over MIDI`);
@@ -1142,6 +1178,7 @@ function korgDwDriver(schema, midi, getChannel) {
     sendParam(p, v) { mirror[p.offset] = v & mask(p.bits?.width ?? 7); midi.send([...H(), 0x41, p.paramChange & 127, mirror[p.offset], 0xf7]); },
     sendPatch(values) { if (!haveRead) throw new Error("read the program first (get)"); mirror = withValues(values); midi.send([...H(), 0x40, ...mirror, 0xf7]); },
     async programChange(bi, prog) { midi.send([0xc0 | (getChannel() & 15), prog & 63]); await sleep(150); },
+    pointer(bi, prog) { return plainPointer(getChannel(), null, prog & 63); },
     async writeProgram(bi, prog, values) {
       if (!haveRead) throw new Error("read the program first (get)");
       mirror = withValues(values); midi.send([...H(), 0x40, ...mirror, 0xf7]); await sleep(120);
@@ -1471,6 +1508,7 @@ function pro800Driver(schema, midi, getChannel) {
     },
 
     programChange(bi, prog) { sentAt = performance.now(); selectProgram(midi, ch(), schema.programs.banks[bi], prog); },
+    pointer(bi, prog) { return plainPointer(ch(), schema.programs.banks[bi], prog); },
     // MIDI Soft Thru (on by default) sends everything back: our own bank select + program
     // change must not read as a front-panel change, or the editor fetches twice
     isEcho(ev) { return (ev.type === "program" || (ev.type === "cc" && ev.num === 0)) && performance.now() - sentAt < 400; },
@@ -1503,9 +1541,14 @@ function pro800Driver(schema, midi, getChannel) {
 // live mode), and saving works over MIDI: save CC (start) → PC of the slot → save CC
 // (confirm) stores whatever the pedal is running. Since the pedal can't be read, edit's
 // copy of each slot it stored IS the record: kept per device in prefs ("library").
+// Meris pedals (Hedra) behind a MIDI-to-TRS box work the same, but save only with Alt
+// on the pedal (no schema.obne): store is edit's copy alone, and picking a stored slot
+// recalls the pedal's preset, then pushes edit's copy over it. programs.pcBase = the
+// PC of the first slot (Hedra: PC 1-16).
 function obneDriver(schema, midi, getChannel, prefs) {
   const ch = () => getChannel() & 15;
   const save = schema.obne;
+  const pc = (prog) => (prog + (schema.programs.pcBase ?? 0)) & 127;
   const inPatch = schema.params.filter((p) => p.cc != null && !p.notInPatch);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const lib = () => { try { return JSON.parse(prefs.get("library") || "{}"); } catch { return {}; } };
@@ -1517,29 +1560,44 @@ function obneDriver(schema, midi, getChannel, prefs) {
   };
   return {
     canRead: false,
+    keepsLibrary: !save, // no save over MIDI: store = edit's copy only
     probe: null, // nothing can be asked — the rack shows it as untestable
     async requestPatch() { return { values: {}, syx: [] }; },
     sendParam(p, v) { if (p.cc != null) midi.cc(ch(), p.cc, p.ccValues ? p.ccValues[v - p.min] : v); },
     sendPatch(values) { for (const p of inPatch) if (values[p.key] != null) this.sendParam(p, values[p.key]); },
-    programChange(bi, prog) { midi.send([0xc0 | ch(), prog & 127]); },
+    programChange(bi, prog) { midi.send([0xc0 | ch(), pc(prog)]); },
+    pointer(bi, prog) { return plainPointer(ch(), null, pc(prog)); },
     // the pedal recalls its own copy; the editor shows edit's copy of that slot, if any
-    async adoptSlot(bi, prog) { return fromLib(bi, prog); },
+    // (library pedals get it pushed on top — their own copy may be older)
+    async adoptSlot(bi, prog) {
+      const got = fromLib(bi, prog);
+      if (!save && !got.empty) { await wait(120); this.sendPatch(got.values); }
+      return got;
+    },
     async requestProgram(bi, prog) { return fromLib(bi, prog); },
     // the store dialog reads the slot back after writing: that's edit's copy, so it
     // always matches — the pedal itself can't confirm
     async writeProgram(bi, prog, values) {
-      this.sendPatch(values);
-      await wait(midi.drainMs() + 80);
-      midi.cc(ch(), save.cc, save.start); await wait(80);
-      midi.send([0xc0 | ch(), prog & 127]); await wait(80);
-      midi.cc(ch(), save.cc, save.confirm);
-      await wait(midi.drainMs() + 80);
+      if (save) {
+        this.sendPatch(values);
+        await wait(midi.drainMs() + 80);
+        midi.cc(ch(), save.cc, save.start); await wait(80);
+        midi.send([0xc0 | ch(), pc(prog)]); await wait(80);
+        midi.cc(ch(), save.cc, save.confirm);
+        await wait(midi.drainMs() + 80);
+      }
       const all = lib(); all[`${bi}-${prog}`] = { values: { ...values }, at: new Date().toISOString() };
       prefs.set("library", JSON.stringify(all));
       return values;
     },
     sameProgram(a, b) { return !!a && !!b && schema.params.every((p) => a[p.key] === b[p.key]); },
     library: () => Object.entries(lib()).map(([k, e]) => { const [bi, prog] = k.split("-").map(Number); return { bi, prog, name: slotName(e.values), values: e.values, at: e.at }; }),
+    // nothing comes back, so the rack can't light up: flick schema.identify (the
+    // bypass switch) off/on twice instead so you can see which pedal answers — ends on
+    identify: schema.identify && (async function () {
+      const p = schema.params.find((x) => x.key === schema.identify);
+      for (let i = 0; i < 2; i++) { this.sendParam(p, p.min); await wait(350); this.sendParam(p, p.max); await wait(350); }
+    }),
     decode() { return []; },
   };
 }
@@ -1584,6 +1642,7 @@ function livenDriver(schema, midi, getChannel, prefs) {
     sendPatch(values) { for (const p of inPatch) if (values[p.key] != null) this.sendParam(p, values[p.key]); },
     // its PC.CH resets to 16 at power-on, so pattern changes ride their own channel
     programChange(bi, prog) { midi.send([0xc0 | ((schema.programs.channel ?? getChannel() + 1) - 1 & 15), prog & 127]); },
+    pointer(bi, prog) { return plainPointer((schema.programs.channel ?? getChannel() + 1) - 1, null, prog); },
     // the unit has just loaded its own pattern: lay edit's copy of the sound over it.
     // Entries read out of a unit backup (source "unit") describe what it just loaded —
     // show them, don't push them (the decode rounds a few values)
@@ -1622,6 +1681,7 @@ function tcLiteDriver(schema, midi, getChannel) {
     sendParam(p, v) { if (p.path === "cc") midi.cc(ch(), p.cc, v & 127); },
     sendPatch() {},
     programChange(bi, prog) { const b = schema.programs.banks[bi]; midi.cc(ch(), 0, b.msb ?? b.select?.msb ?? 0); midi.send([0xc0 | ch(), prog & 127]); },
+    pointer(bi, prog) { const b = schema.programs.banks[bi]; return plainPointer(ch(), { msb: b.msb ?? b.select?.msb ?? 0 }, prog); },
 
     // wait for a front-panel bank dump; validate every packet before keeping it
     captureBank(onProgress = () => {}, timeoutMs = 120000) {

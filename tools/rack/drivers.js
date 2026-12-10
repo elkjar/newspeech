@@ -256,8 +256,13 @@ function rolandDriver(schema, midi, getChannel, prefs) {
   // stored memory: JV = the temp block's first two address bytes → (11, n);
   // LA = base + n × stride, one block per slot
   const memOf = (bi) => R.userMemory?.[bank(bi).memory];
+  // memory laid out differently from the temp areas (D-110 patch: system area + 9 timbre
+  // areas live, one 128-byte record stored): each param carries its memOffset
+  const memParams = schema.params.filter((p) => p.memOffset != null).map((p) => ({ ...p, offset: p.memOffset }));
+  const memValues = (data) => Object.fromEntries(memParams.map((p) => [p.key, read(p, data)]));
   function slotBlocks(bi, prog) {
     const mem = memOf(bi);
+    if (mem?.mapped) return [{ b: null, mapped: true, at: toInt(mem.base) + prog * mem.stride, size: mem.size }];
     if (mem) return [{ b: patchBlocks.find((x) => x.size === mem.size) || null, at: toInt(mem.base) + prog * mem.stride, size: mem.size }];
     // slotOffset: where the bank's slot 0 sits (JV user rhythm sets start at 10 40)
     return patchBlocks.map((b) => ({ b, at: toInt([R.userPatchFirstByte, prog + (bank(bi).slotOffset || 0), ...b.base.slice(2)]), size: b.size }));
@@ -283,7 +288,7 @@ function rolandDriver(schema, midi, getChannel, prefs) {
   const pkgQueue = new Set();
   const flushPkgs = () => { for (const k of pkgQueue) { const b = blockOf.get(k.block); dt1(b.at + k.offset, bytesOf(b).slice(k.offset, k.offset + k.size)); } pkgQueue.clear(); };
 
-  return {
+  const api = {
     sendParam(p, v) {
       const b = blockOf.get(p.block), data = bytesOf(b);
       write(p, v, data);
@@ -344,6 +349,9 @@ function rolandDriver(schema, midi, getChannel, prefs) {
     programChange(bi, prog) {
       if (moveTo(bi, prog)) return; // S-330: just retarget, nothing sent
       const sel = bank(bi).select;
+      // D-110 patches: read the stored record and write it into the live areas (a PC would
+      // need the panel-only control channel)
+      if (sel?.type === "memory") return api.requestProgram(bi, prog).then((r) => api.sendPatch(r.values));
       if (sel?.type === "dt1") dt1(toInt(sel.address), sel.data.map((x) => (x === "prog" ? prog : x)));
       else selectProgram(midi, getChannel(), bank(bi), prog + (sel?.offset || 0));
     },
@@ -377,7 +385,8 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       for (const s of slotBlocks(bi, prog)) {
         const r = await rq1(s.at, s.size);
         syx.push(...r.raw);
-        if (s.b) { data[s.b.name] = r.data; valuesFrom(s.b, r.data, values); }
+        if (s.mapped) { data.mem = r.data; Object.assign(values, memValues(r.data)); name = nameFrom(r.data); }
+        else if (s.b) { data[s.b.name] = r.data; valuesFrom(s.b, r.data, values); }
         else name ||= nameFrom(r.data); // patches/timbres: raw, backup only
       }
       return { values, data, syx, name: name || undefined };
@@ -387,6 +396,11 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       if (!bank(bi)?.write) throw new Error(`${bank(bi)?.label ?? "that bank"} is read-only`);
       const sent = {};
       for (const s of slotBlocks(bi, prog)) {
+        if (s.mapped) {
+          const bytes = new Array(s.size).fill(0);
+          for (const p of memParams) if (values[p.key] != null) write(p, values[p.key], bytes);
+          sent.mem = bytes; dt1(s.at, bytes); continue;
+        }
         if (!s.b) continue;
         if (R.requireReadBeforeWrite && !readOnce.has(s.b.name)) throw new Error("read the tone from the unit first (get)");
         sent[s.b.name] = withValues(s.b, values); fixDerived(s.b, sent[s.b.name]); dt1(s.at, sent[s.b.name]);
@@ -395,6 +409,7 @@ function rolandDriver(schema, midi, getChannel, prefs) {
     },
 
     sameProgram(a, b) {
+      if (a.mem || b.mem) return !!(a.mem && b.mem) && memParams.every((p) => read(p, a.mem) === read(p, b.mem));
       return patchBlocks.filter((blk) => a[blk.name] && b[blk.name]).every((blk) =>
         paramsOf.get(blk.name).every((p) => read(p, a[blk.name]) === read(p, b[blk.name])));
     },
@@ -416,6 +431,7 @@ function rolandDriver(schema, midi, getChannel, prefs) {
       return out;
     },
   };
+  return api;
 }
 
 // Yamaha SY/TG55 (AWM2). Param change F0 43 1n 35 G S H P V1 V2 F7; voice

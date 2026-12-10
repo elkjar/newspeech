@@ -34,9 +34,10 @@ if [ -d assets ]; then
   cp -r assets _site/assets
 fi
 # edit — the hardware synth editor, unlisted at /edit/. FROZEN 2026-10-16: the site
-# serves this snapshot (tools/rack as of 2026-10-21: + Texture Lab, JV-2080, polyphonic keyboard, MIDI keyboard in); the editor lives on in edit.app
-# (tools/rack/app), so tools/rack changes no longer reach the site. To re-snapshot:
-# node tools/build-edit.mjs edit-frozen
+# serves this snapshot (tools/rack as of 2026-12-09: + JV-1080 performance + drums pages, D-110 patch + rhythm pages,
+# Launchpad X keyboard; the Hedra stays app-only); the editor lives on in edit.app (tools/rack/app), so tools/rack
+# changes no longer reach the site. To re-snapshot: node tools/build-edit.mjs edit-frozen, then delete
+# edit-frozen/devices/hedra.* and drop the hedra entry from edit-frozen/devices.json
 cp -r edit-frozen _site/edit
 mkdir -p _site/sequencer
 cp -r sequencer/public/samples _site/sequencer/samples

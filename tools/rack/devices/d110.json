@@ -1,6 +1,7 @@
 {
   "id": "d110",
   "name": "Roland D-110",
+  "modeLabel": "tone",
   "transport": "roland",
   "source": "Roland D-110 Owner's Manual (MIDI Implementation 'Date: Mar. 1 1988, Version 1.00', printed pp.114-120: address map, *5-1..*5-8, RQ1/DT1 examples; PCM Sounds Table pp.103-104 and 57; tone parameter chapter pp.53-66; timbre/part pp.43-44, 69; system setup pp.80-82; structure + reverb chart p.133), https://static.roland.com/assets/media/pdf/D-110_OM.pdf (scanned; read from 300 dpi renders). Cross-checked against Edisyn edisyn/synth/rolandd110/RolandD110Tone.java + RolandD110Multi.java (github.com/eclab/edisyn, librarianTested): same addresses, 246-byte tone, 58-byte partial order, PCM bank bit packing, partial-mute bit order, test-patch procedure.",
   "roland": {
