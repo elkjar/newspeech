@@ -12,7 +12,8 @@ const svgEl = (tag, attrs) => {
   return el;
 };
 
-export function createKnob({ size = 46, label, onBegin, onChange, onEnd, onReset, onHover, fmt }) {
+// showValue: the label always reads the value (table rows, where a header names the column)
+export function createKnob({ size = 46, label, onBegin, onChange, onEnd, onReset, onHover, fmt, showValue = false }) {
   const cell = document.createElement("div");
   cell.className = "cell kcell";
   const s = size, cx = s / 2, cy = s / 2, r = s * 0.4;
@@ -45,7 +46,7 @@ export function createKnob({ size = 46, label, onBegin, onChange, onEnd, onReset
       `A ${r} ${r} 0 ${Math.abs(deg - startDeg) > 180 ? 1 : 0} ${deg >= startDeg ? 1 : 0} ` +
       `${cx + r * Math.sin(rad)} ${cy - r * Math.cos(rad)}`);
     if (pick) pick.value = value;
-    lab.textContent = (dragging || hovering) && !pick ? fmt(param, value) : label;
+    lab.textContent = (showValue || dragging || hovering) && !pick ? fmt(param, value) : label;
     cell.classList.toggle("live", (dragging || hovering) && !pick);
   }
 

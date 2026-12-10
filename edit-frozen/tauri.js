@@ -7,6 +7,7 @@
 const T = typeof window !== "undefined" ? window.__TAURI__ : undefined;
 export const APP = !!T?.core;
 export const invoke = (cmd, args) => T.core.invoke(cmd, args);
+export const appVersion = () => T.app.getVersion();
 
 // CoreMIDI hands over packets, not messages: several messages per callback, a long
 // SysEx split across callbacks, realtime bytes (F8-FF) anywhere. Web MIDI delivers

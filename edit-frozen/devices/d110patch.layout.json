@@ -1,0 +1,102 @@
+{
+ "comment": "D-110 patch page: the current patch's 8 parts + rhythm part as a table ({n} = 1-9, 9 = R; the rhythm part has only channel, level and partials). Tone = group + number pickers written together (one DT1).",
+ "rows": [
+  {
+   "id": "patch",
+   "groups": [
+    {
+     "title": "reverb",
+     "controls": [
+      {
+       "k": "reverbMode",
+       "label": "type",
+       "as": "pick"
+      },
+      {
+       "k": "reverbTime",
+       "label": "time"
+      },
+      {
+       "k": "reverbLevel",
+       "label": "level"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "parts",
+   "parts": true,
+   "title": "parts",
+   "controls": [
+    {
+     "k": "p{n}Ch",
+     "label": "ch",
+     "as": "pick",
+     "col": "ch"
+    },
+    {
+     "keys": [
+      "p{n}Group",
+      "p{n}Number"
+     ],
+     "label": "tone",
+     "as": "patch",
+     "col": "patch"
+    },
+    {
+     "k": "p{n}Level",
+     "label": "level",
+     "col": "k"
+    },
+    {
+     "k": "p{n}Pan",
+     "label": "pan",
+     "col": "k"
+    },
+    {
+     "k": "p{n}Out",
+     "label": "out",
+     "as": "pick",
+     "col": "out"
+    },
+    {
+     "k": "p{n}Reserve",
+     "label": "partials",
+     "col": "kw"
+    },
+    {
+     "k": "p{n}KeyLo",
+     "label": "key lo",
+     "col": "k"
+    },
+    {
+     "k": "p{n}KeyHi",
+     "label": "key hi",
+     "col": "k"
+    },
+    {
+     "k": "p{n}KeyShift",
+     "label": "shift",
+     "col": "k"
+    },
+    {
+     "k": "p{n}Fine",
+     "label": "fine",
+     "col": "k"
+    },
+    {
+     "k": "p{n}Bend",
+     "label": "bend",
+     "col": "k"
+    },
+    {
+     "k": "p{n}Assign",
+     "label": "assign",
+     "as": "pick",
+     "col": "out"
+    }
+   ]
+  }
+ ]
+}
