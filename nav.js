@@ -32,16 +32,15 @@
   const ROOT = src.slice(0, src.lastIndexOf("nav.js"));
 
   // wordmark | links — links drive straight into the pages ("music" is the
-  // current record's page, dead-ocean.html, until there's more than one); sequence is the
-  // one exception (no standalone page yet — it anchors to its homepage
-  // vignette). "tools" is a menu (the #ns-mega panel) holding sequence, the
+  // current record's page, dead-ocean.html, until there's more than one). "tools" is a
+  // menu (the #ns-mega panel) holding sequence, the
   // browser tools + library + visualizers, and the plugins. socials are icons (no data-ns-link — the
   // text treatment skips them).
   const TOOL_PAGES = ["tools.html", "texture.html", "slice.html", "decay.html", "drone.html", "glitch.html", "stretch.html", "waves.html", "samples.html", "visualizers.html"];
   // "tools" is one menu now: sequence, the browser tools and the plugins.
   // it stays lit on every page in it.
   const IN_TOOLS = TOOL_PAGES.includes(PAGE) || ["plugins.html", "sequencer-readme.html", "sequence.html"].includes(PAGE);
-  const SEQ_HREF = IS_HOME ? "#v-sequence" : ROOT + "index.html#v-sequence";
+  const SEQ_HREF = ROOT + "sequence.html";
   const MENU = [
     { name: "sequence", href: SEQ_HREF, items: [
       ["sequence", SEQ_HREF, "the sequencer app"],
