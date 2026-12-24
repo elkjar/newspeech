@@ -51,7 +51,12 @@ function outQueue(port) {
     if (q.length) timer = setTimeout(pump, Math.max(0, q[0].at - performance.now()));
   };
   return (bytes, at = 0) => {
-    q.push({ bytes: Array.from(bytes), at: at || performance.now() });
+    // by send time, like Web MIDI: a played note (due now) goes ahead of paced patch data
+    const m = { bytes: Array.from(bytes), at: at || performance.now() };
+    let i = q.length;
+    while (i && q[i - 1].at > m.at) i--;
+    q.splice(i, 0, m);
+    if (i === 0 && timer) { clearTimeout(timer); timer = null; }
     if (!timer) pump();
   };
 }

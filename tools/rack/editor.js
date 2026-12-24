@@ -560,8 +560,9 @@ function keyboardIn(data) {
   const kind = data[0] & 0xf0;
   if (kind === 0x90 && data[2] > 0) return noteOn(`in:${data[1]}`, data[1], data[2]);
   if (kind === 0x90 || kind === 0x80) return noteOff(`in:${data[1]}`);
-  if (kind === 0xa0 || kind === 0xd0 || kind === 0xe0 || (kind === 0xb0 && (data[1] === 1 || data[1] === 64)))
-    midi.send([kind | noteChannel(), ...data.slice(1)]);
+  const out = [kind | noteChannel(), ...data.slice(1)];
+  if (kind === 0xa0 || kind === 0xd0 || kind === 0xe0) return midi.sendLatest(out);
+  if (kind === 0xb0 && (data[1] === 1 || data[1] === 64)) midi.sendLive(out);
 }
 function fillKeyboard() {
   if (!midi.access) return;

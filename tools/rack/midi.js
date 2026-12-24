@@ -16,6 +16,7 @@ export class Midi {
     this.nextSlot = 0;        // performance.now() time the next message may go out
     this.listeners = new Set();
     this.sysexWaiters = [];
+    this.latest = new Map();  // sendLatest: status byte → { last, next, timer }
     this.nrpnState = {};      // per channel: { pMsb, pLsb, vMsb, timer }
   }
 
@@ -34,6 +35,8 @@ export class Midi {
     const prev = this.input;
     this.input = this.access.inputs.get(inId) || null;
     this.output = this.access.outputs.get(outId) || null;
+    for (const l of this.latest.values()) clearTimeout(l.timer);
+    this.latest.clear();      // another synth hasn't heard the last bend
     this.bindInputs(prev);
     lsSet(`${deviceId}.in`, inId || "");
     lsSet(`${deviceId}.out`, outId || "");
@@ -71,12 +74,45 @@ export class Midi {
     return true;
   }
 
+  // live playing: out now, not behind the paced queue. gapMs is there for patch data (20 ms
+  // on a JV-1080), and played notes spaced like that lag, more with every message behind them
+  sendLive(bytes) {
+    if (!this.output) return false;
+    this.output.send(bytes, performance.now());
+    return true;
+  }
+
+  // bend and pressure: only the newest value matters, so at most one per 10 ms per kind and
+  // channel, always ending on the last one. A noisy wheel can't flood the synth
+  sendLatest(bytes) {
+    const st = bytes[0], key = (st & 0xf0) === 0xa0 ? `${st}:${bytes[1]}` : st;
+    // a wheel at rest jitters around the middle: call that the middle (about 5 cents either
+    // side on the usual 2-semitone bend)
+    if ((st & 0xf0) === 0xe0 && Math.abs(((bytes[2] << 7) | bytes[1]) - 8192) < 192) bytes = [st, 0, 64];
+    const s = this.latest.get(key) || {};
+    this.latest.set(key, s);
+    if (String(bytes) === String(s.next || s.last)) return;
+    s.next = bytes;
+    if (s.timer) return;
+    const go = () => {
+      s.timer = null;
+      if (!s.next) return;
+      const b = s.next;
+      s.next = null;
+      if (String(b) === String(s.last)) return;
+      s.last = b;
+      this.sendLive(b);
+      s.timer = setTimeout(go, 10);
+    };
+    go();
+  }
+
   // how long until everything queued has gone out
   drainMs() { return Math.max(0, this.nextSlot - performance.now()); }
 
   cc(ch, num, val) { this.send([0xb0 | ch, num & 127, val & 127]); }
-  noteOn(ch, note, vel = 100) { this.send([0x90 | ch, note & 127, vel & 127]); }
-  noteOff(ch, note) { this.send([0x80 | ch, note & 127, 0]); }
+  noteOn(ch, note, vel = 100) { this.sendLive([0x90 | ch, note & 127, vel & 127]); }
+  noteOff(ch, note) { this.sendLive([0x80 | ch, note & 127, 0]); }
 
   nrpn(ch, param, value) {
     this.cc(ch, 99, param >> 7);
