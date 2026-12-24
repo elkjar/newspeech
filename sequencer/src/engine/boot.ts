@@ -27,6 +27,7 @@ import {
 } from '../audio/voicingRevoice';
 import { initMIDIOut, getMIDIOutputs, onMIDIOutputsChanged } from '../audio/midiOut';
 import { initMIDIIn, getConnectedInputNames, onMIDIInputsChanged } from '../midi/midiIn';
+import { releasePedalIfGone } from '../midi/recordInput';
 import { dispatchMidi } from '../midi/midiMap';
 import { loadMidiMapLibrary } from '../midi/midiMapLoader';
 import {
@@ -97,10 +98,12 @@ export function bootEngine(opts: BootOptions): () => void {
     await initMIDIIn(dispatchMidi);
   })();
 
+  const offPedal = onMIDIInputsChanged(() => releasePedalIfGone(getConnectedInputNames()));
+
   // Launchpad X — native-only. Web Audio can't use SysEx without an extra
   // permission request the rest of the web build doesn't need, and the
   // device is a performance-tier feature per the app/web tiering decision.
-  if (!opts.controllers) return () => {};
+  if (!opts.controllers) return offPedal;
   const tryConnectLaunchpad = async () => {
     const inputs = getConnectedInputNames();
     const outputs = getMIDIOutputs().map((o) => o.name);
@@ -160,6 +163,7 @@ export function bootEngine(opts: BootOptions): () => void {
   };
   window.addEventListener('beforeunload', onUnload);
   return () => {
+    offPedal();
     offInputs();
     offOutputs();
     window.removeEventListener('beforeunload', onUnload);

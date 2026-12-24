@@ -20,7 +20,13 @@ import { triggerSample, releaseNote } from './nativeEngine';
 import { engineNow } from './engineClock';
 import { samplePlayer } from './samplePlayer';
 import { resolveVoiceEnvelope } from '../instruments/voiceEditsStore';
-import { resolveDeviceId, sendMIDINote, sendMIDINoteOn, sendMIDINoteOff } from './midiOut';
+import {
+  resolveDeviceId,
+  sendMIDINote,
+  sendMIDINoteOn,
+  sendMIDINoteOff,
+  sendMIDISustain,
+} from './midiOut';
 import { useSequencerStore, type Track } from '../state/store';
 
 // Scheduled on/off window for instrument-row (external MIDI) drum hits.
@@ -48,6 +54,15 @@ const heldMidiMonitors = new Map<number, HeldMidiMonitor>();
 function instrumentDevice(track: Track): string | null {
   const { midiOutDeviceId } = useSequencerStore.getState();
   return resolveDeviceId(track.midi.portName, midiOutDeviceId);
+}
+
+// Put the sustain pedal (raw CC 64 value, so half-pedalling survives) on an
+// instrument row's own port and channel. Other rows have no pedal to send: the
+// caller holds their note releases instead.
+export function monitorSustain(track: Track, value: number): void {
+  if (track.source.kind !== 'instrument') return;
+  const deviceId = instrumentDevice(track);
+  if (deviceId) sendMIDISustain(deviceId, track.midi.channel, value);
 }
 
 export function monitorNote(

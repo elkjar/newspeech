@@ -5,7 +5,7 @@ import { useSequencerStore, type Track } from '../state/store';
 import { togglePlayback, tapTempo } from '../audio/transport';
 import { handleClockRealtime, handleClockTick } from '../audio/clockFollow';
 import type { MidiMessage } from './midiIn';
-import { tryRecordNote, tryRecordNoteOff } from './recordInput';
+import { tryRecordNote, tryRecordNoteOff, trySustainPedal } from './recordInput';
 
 type StoreState = ReturnType<typeof useSequencerStore.getState>;
 
@@ -596,7 +596,10 @@ export function dispatchMidi(msg: MidiMessage): void {
   const b = activeBindings.find(
     (x) => x.ch === msg.ch && x.msg === msg.msg && x.num === msg.num
   );
-  if (!b) return;
+  if (!b) {
+    trySustainPedal(msg);
+    return;
+  }
   const value01 = msg.msg === 'cc' ? msg.value / 127 : 1;
 
   // Relative-emulation: apply the absolute control's change as a delta to the

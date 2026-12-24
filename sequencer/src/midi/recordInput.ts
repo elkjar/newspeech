@@ -25,7 +25,8 @@ import { useSequencerStore, RATE_STRIDE, MAX_STEPS, type Track } from '../state/
 import { scheduler } from '../audio/scheduler';
 import { engineNow } from '../audio/engineClock';
 import { snapToScale, scaleDegreeOf } from '../audio/scale';
-import { monitorNote, monitorRelease } from '../audio/monitor';
+import { monitorNote, monitorRelease, monitorSustain } from '../audio/monitor';
+import { updateSentSustain } from '../audio/midiOut';
 import type { ChordVoicing } from '../audio/chords';
 import type { MidiMessage } from './midiIn';
 
@@ -39,6 +40,56 @@ interface HeldNote {
   overdub: RecordedOverdub | null; // set if this press recorded a step; note-off writes its gate
 }
 const heldNotes = new Map<number, HeldNote>();
+
+// Sustain pedal (CC 64) on the record device. Instrument rows get the pedal
+// itself on their port + channel and the synth does the sustaining. Sequence's
+// own voices have no pedal, so a key lifted while it is down waits here and is
+// released on pedal-up. Either way a recorded note's length runs to pedal-up,
+// so the loop plays back what was heard.
+const PEDAL_DOWN = 64;
+let pedal = 0;
+let pedalPort: string | null = null;
+const pedalled = new Map<number, HeldNote>();
+
+function letGo(held: HeldNote): void {
+  if (held.overdub) finalizeRecordedNote(held.overdub);
+  const track = useSequencerStore.getState().tracks.find((t) => t.id === held.trackId);
+  // For an instrument row whose note-off already went out this does nothing.
+  if (track) monitorRelease(track, held.noteId);
+}
+
+function setPedal(value: number): void {
+  pedal = value;
+  updateSentSustain(value);
+  if (value >= PEDAL_DOWN) return;
+  const notes = [...pedalled.values()];
+  pedalled.clear();
+  notes.forEach(letGo);
+}
+
+// Returns true if the message was the record device's pedal. Called after the
+// binding lookup, so a CC 64 the user mapped by hand keeps its mapping.
+export function trySustainPedal(msg: MidiMessage): boolean {
+  if (msg.msg !== 'cc' || msg.num !== 64) return false;
+  const { midiRecInputPort } = useSequencerStore.getState();
+  // The port the pedal went down on is still heard after the pick changes, or
+  // its pedal-up would be lost.
+  const ours =
+    (!!midiRecInputPort && msg.port === midiRecInputPort) || (pedal > 0 && msg.port === pedalPort);
+  if (!ours) return false;
+  pedalPort = msg.port;
+  if (msg.value > 0) {
+    const target = resolveInputTarget();
+    if (target) monitorSustain(target.track, msg.value);
+  }
+  setPedal(msg.value);
+  return true;
+}
+
+// The keyboard was unplugged with the pedal down: no pedal-up is coming.
+export function releasePedalIfGone(inputs: string[]): void {
+  if (pedal > 0 && pedalPort && !inputs.includes(pedalPort)) setPedal(0);
+}
 
 // Monotonic voice-handle source for the monitor. Nonzero (0 = untagged in the
 // native engine). A double makes ~9e15 ids — never realistically exhausted.
@@ -111,6 +162,15 @@ export function tryRecordNote(msg: MidiMessage): boolean {
   // so the matching note-off can release THIS voice (sustains until then). The
   // note is consumed (return true below) regardless, so the device's note-ons
   // never also fire a CC/note binding.
+  // A key struck again while the pedal holds it: end the first one, as a piano
+  // does, instead of stacking voices.
+  const restruck = pedalled.get(msg.num);
+  if (restruck) {
+    pedalled.delete(msg.num);
+    letGo(restruck);
+  }
+  // The pedal may have gone down while another track was the target.
+  if (pedal > 0) monitorSustain(target, pedal);
   const noteId = nextNoteId++;
   monitorNote(target, soundingMidi, msg.value / 127, noteId);
 
@@ -306,6 +366,13 @@ export function tryRecordNoteOff(msg: MidiMessage): boolean {
   const held = heldNotes.get(msg.num);
   if (!held) return true; // not a note we're tracking — consume and move on
   heldNotes.delete(msg.num);
+
+  if (pedal >= PEDAL_DOWN) {
+    pedalled.set(msg.num, held);
+    const t = state.tracks.find((x) => x.id === held.trackId);
+    if (t?.source.kind === 'instrument') monitorRelease(t, held.noteId);
+    return true;
+  }
 
   // Write the recorded note's LENGTH from how long the note was held — gate for
   // short notes, a tie chain for longer ones (the note-on/off feel).

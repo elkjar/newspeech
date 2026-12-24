@@ -74,6 +74,10 @@ fn resolve_output_port(m_out: &MidiOutput, target: &str) -> Option<midir::MidiOu
 pub struct MidiRegistry {
     pub inputs: Mutex<HashMap<String, MidiInputConnection<()>>>,
     pub outputs: Mutex<HashMap<String, MidiOutputConnection>>,
+    // Channels (one bit each) whose sustain pedal (CC 64) we last sent down, per
+    // output port, so a panic or quit can lift it: many synths keep pedalled
+    // notes ringing through All Notes Off.
+    pub pedals: Mutex<HashMap<String, u16>>,
     // MIDI thru (see the section below): shared with every input callback.
     pub thru: Arc<Mutex<Thru>>,
 }
@@ -238,7 +242,10 @@ pub fn midi_subscribe_input(
                 } else {
                     msg.iter().copied().filter(|&b| b != 0xF8).collect()
                 };
-                if !rest.is_empty() {
+                // Pitch bend and pressure are used nowhere in Sequence. Drop them
+                // here: a noisy wheel sends hundreds a second, and each one would
+                // be a trip through the WebView that delays the notes behind it.
+                if !rest.is_empty() && !is_bend_or_pressure(&rest) {
                     let _ = app.emit(
                         "midi://message",
                         MidiMessageEvent {
@@ -303,7 +310,28 @@ pub fn midi_send(
         outputs.remove(&port_name);
         return Err(format!("send: {e}"));
     }
+    if let Ok(mut pedals) = state.pedals.lock() {
+        track_pedal(pedals.entry(port_name).or_default(), &bytes);
+    }
     Ok(())
+}
+
+/// midir hands over one message at a time, so the first byte names it.
+fn is_bend_or_pressure(msg: &[u8]) -> bool {
+    matches!(msg.first().map(|b| b & 0xF0), Some(0xA0 | 0xD0 | 0xE0))
+}
+
+fn track_pedal(down: &mut u16, msg: &[u8]) {
+    if let [status, 64, value] = *msg {
+        if status & 0xF0 == 0xB0 {
+            let bit = 1u16 << (status & 0x0F);
+            if value > 0 {
+                *down |= bit;
+            } else {
+                *down &= !bit;
+            }
+        }
+    }
 }
 
 // Send All Notes Off (CC 123) on all 16 channels to every open output. Best-
@@ -318,8 +346,17 @@ pub fn panic_all(registry: &MidiRegistry) {
     let Ok(mut outputs) = registry.outputs.lock() else {
         return;
     };
-    for conn in outputs.values_mut() {
+    let mut pedals = registry
+        .pedals
+        .lock()
+        .map(|mut p| std::mem::take(&mut *p))
+        .unwrap_or_default();
+    for (name, conn) in outputs.iter_mut() {
+        let down = pedals.remove(name).unwrap_or(0);
         for ch in 0u8..16 {
+            if down & (1 << ch) != 0 {
+                let _ = conn.send(&[0xB0 | ch, 64, 0]); // pedal up
+            }
             let _ = conn.send(&[0xB0 | ch, 123, 0]); // All Notes Off
         }
     }
@@ -754,6 +791,28 @@ mod thru_tests {
         assert_eq!(run(&[0x90, 60, 100, 0xF2, 1, 2, 60, 0]), vec![vec![0x90, 60, 100]]);
         // Data bytes with no status before them.
         assert_eq!(run(&[60, 100, 0x90, 61, 1]), vec![vec![0x90, 61, 1]]);
+    }
+
+    #[test]
+    fn bend_and_pressure_are_recognised() {
+        for m in [&[0xE0u8, 0, 64][..], &[0xD3, 40], &[0xAF, 60, 9]] {
+            assert!(is_bend_or_pressure(m));
+        }
+        for m in [&[0x90u8, 60, 9][..], &[0xB0, 64, 127], &[0xF0, 1, 0xF7], &[0xFA], &[]] {
+            assert!(!is_bend_or_pressure(m));
+        }
+    }
+
+    #[test]
+    fn pedal_is_tracked_per_channel() {
+        let mut down = 0u16;
+        track_pedal(&mut down, &[0xB0, 64, 127]);
+        track_pedal(&mut down, &[0xB5, 64, 20]);
+        track_pedal(&mut down, &[0xB1, 1, 127]); // mod wheel
+        track_pedal(&mut down, &[0x92, 64, 127]); // a note 64, not the pedal
+        assert_eq!(down, 1 | 1 << 5);
+        track_pedal(&mut down, &[0xB0, 64, 0]);
+        assert_eq!(down, 1 << 5);
     }
 
     #[test]

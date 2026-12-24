@@ -116,7 +116,8 @@ BUILT_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$BUN
 # --- 4. commit + push ------------------------------------------------------
 step "commit + push main"
 cd "$(git rev-parse --show-toplevel)"
-git add -A
+# sequencer/ only: unrelated work elsewhere in the repo must not ride along
+git add -A sequencer
 git commit -q -m "sequencer: $VERSION — $SUMMARY"
 git push origin main
 

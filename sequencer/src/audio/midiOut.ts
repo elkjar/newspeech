@@ -200,6 +200,24 @@ export function sendMIDIControlChange(
   tauriSend(deviceId, [CONTROL_CHANGE | ch, n, v]);
 }
 
+// Sustain pedal (CC 64) per destination, as last sent, so a repeat isn't sent
+// and a destination the pedal went down on always gets its pedal-up.
+const CC_SUSTAIN = 64;
+const pedalSent = new Map<string, { deviceId: string; channel: number; value: number }>();
+
+export function sendMIDISustain(deviceId: string, channel: number, value: number) {
+  const key = `${deviceId}\n${channel}`;
+  if ((pedalSent.get(key)?.value ?? 0) === value) return;
+  if (value > 0) pedalSent.set(key, { deviceId, channel, value });
+  else pedalSent.delete(key);
+  sendMIDIControlChange(deviceId, channel, CC_SUSTAIN, value);
+}
+
+// Move the pedal everywhere it is down (value 0 = lift it everywhere).
+export function updateSentSustain(value: number) {
+  for (const p of [...pedalSent.values()]) sendMIDISustain(p.deviceId, p.channel, value);
+}
+
 export function sendPatchSelect(
   deviceId: string,
   channel: number,
@@ -231,6 +249,9 @@ export function resolveDeviceId(portName: string | null, fallbackId: string | nu
 export function midiPanic() {
   // Drop queued note sends first so nothing re-triggers after the panic.
   cancelScheduledMidi();
+  // Pedalled notes ring through all-notes-off on many synths. If the pedal is
+  // still physically down, the next note played sends it again.
+  updateSentSustain(0);
   invoke('midi_panic').catch((err) => console.warn('[midiOut] panic failed:', err));
 }
 
