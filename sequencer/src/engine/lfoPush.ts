@@ -75,6 +75,7 @@ export function installLfoPush(): () => void {
         id: lfo.id,
         rate: lfo.rate,
         depth: lfo.depth,
+        shape: lfo.shape,
         destinations,
       };
     });

@@ -2384,7 +2384,31 @@ struct TapeGrain {
   side: u8, // 0 = L, 1 = R
 }
 
+// Glides a mix or gain from the last block's value to this block's, sample by
+// sample. Knobs and LFOs land once per block; applied flat, a fast move steps
+// at every block edge and clicks. An unmoved value comes out untouched.
+#[derive(Clone, Copy, Default)]
+struct BlockGlide {
+  last: Option<f32>,
+  from: f32,
+  step: f32,
+}
+
+impl BlockGlide {
+  fn begin(&mut self, target: f32, frames: usize) {
+    self.from = self.last.unwrap_or(target);
+    self.step = (target - self.from) / frames.max(1) as f32;
+    self.last = Some(target);
+  }
+
+  #[inline]
+  fn at(&self, i: usize) -> f32 {
+    self.from + self.step * (i + 1) as f32
+  }
+}
+
 struct TapeBuffer {
+  mix_glide: BlockGlide,
   buffer: Vec<f32>,
   write_head: usize,
   heads: [TapeHead; TAPE_LAYERS],
@@ -2643,6 +2667,7 @@ impl TapeBuffer {
       side: 0,
     };
     Self {
+      mix_glide: BlockGlide::default(),
       buffer: vec![0.0; len],
       write_head: 0,
       heads: [
@@ -2736,8 +2761,7 @@ impl TapeBuffer {
       }
     }
 
-    let mix_f = mix.clamp(0.0, 1.0);
-    let one_minus_mix = 1.0 - mix_f;
+    self.mix_glide.begin(mix.clamp(0.0, 1.0), frames);
     let grain_mix_f = (grain_mix.clamp(0.0, 1.0) * TAPE_GRAIN_MIX_MAX).max(0.0);
 
     // Per-layer advance — precomputed (stretch is k-rate within the block).
@@ -2896,6 +2920,8 @@ impl TapeBuffer {
       // content shifted into the low range by the stretch2 layer.
       let tape_l = self.hpf_l.process(bed_l + grain_l * grain_mix_f);
       let tape_r = self.hpf_r.process(bed_r + grain_r * grain_mix_f);
+      let mix_f = self.mix_glide.at(i);
+      let one_minus_mix = 1.0 - mix_f;
       in_out_l[i] = in_l * one_minus_mix + tape_l * mix_f;
       in_out_r[i] = in_r * one_minus_mix + tape_r * mix_f;
     }
@@ -3303,6 +3329,10 @@ impl BoumComp {
 
 struct MasterStage {
   sample_rate: f32,
+  input_glide: BlockGlide,
+  trim_glide: BlockGlide,
+  dist_dry_glide: BlockGlide,
+  dist_wet_glide: BlockGlide,
   dc_l: DcBlock,
   dc_r: DcBlock,
   // After trim: catches offset the nonlinear stages themselves create
@@ -3381,6 +3411,10 @@ impl MasterStage {
     de_emph_r.set_highshelf(sr, MASTER_DIST_EMPHASIS_HZ, -MASTER_DIST_EMPHASIS_DB);
     Self {
       sample_rate: sr,
+      input_glide: BlockGlide::default(),
+      trim_glide: BlockGlide::default(),
+      dist_dry_glide: BlockGlide::default(),
+      dist_wet_glide: BlockGlide::default(),
       dc_l,
       dc_r,
       out_dc_l: DcBlock::new(sr, MASTER_DC_BLOCK_HZ),
@@ -3636,6 +3670,10 @@ impl MasterStage {
     let dist_oversample = dist_mode == MASTER_DIST_MODE_FUZZ
       || dist_mode == MASTER_DIST_MODE_SQUARE;
     let (dist_dry_g, dist_wet_g) = master_dist_mix_gains(dist_mix);
+    self.input_glide.begin(input_gain, frames);
+    self.trim_glide.begin(trim_gain, frames);
+    self.dist_dry_glide.begin(dist_dry_g, frames);
+    self.dist_wet_glide.begin(dist_wet_g, frames);
 
     // Gate envelope coefs precomputed per block (attack/release are
     // constants in this v1). Threshold is read into dB here so the
@@ -3648,6 +3686,10 @@ impl MasterStage {
     if n_ch == 1 {
       for frame in 0..frames {
         let idx = frame * n_ch;
+        let input_gain = self.input_glide.at(frame);
+        let trim_gain = self.trim_glide.at(frame);
+        let dist_dry_g = self.dist_dry_glide.at(frame);
+        let dist_wet_g = self.dist_wet_glide.at(frame);
         // Dry snapshot for the bypass crossfade. Pre-input-gain so
         // bypassed signal hits the device exactly as it arrived from
         // the upstream FX bus — no master coloring leaks through.
@@ -3735,6 +3777,10 @@ impl MasterStage {
     for frame in 0..frames {
       let il = frame * n_ch;
       let ir = il + 1;
+      let input_gain = self.input_glide.at(frame);
+      let trim_gain = self.trim_glide.at(frame);
+      let dist_dry_g = self.dist_dry_glide.at(frame);
+      let dist_wet_g = self.dist_wet_glide.at(frame);
       // Dry snapshots for the bypass crossfade — captured pre-master
       // so bypass = no master coloring at all.
       let dry_l_in = buf[il];
@@ -3920,6 +3966,7 @@ const GLITCH_MODES: [GlitchMode; GLITCH_NUM_MODES] = [
 ];
 
 struct GlitchMachine {
+  mix_glide: BlockGlide,
   ring: Vec<f32>,
   write_head: usize,
   fire_active: bool,
@@ -3940,6 +3987,7 @@ impl GlitchMachine {
   fn new(sample_rate: u32) -> Self {
     let ring_len = ((sample_rate as f32) * GLITCH_RING_SECONDS) as usize;
     Self {
+      mix_glide: BlockGlide::default(),
       ring: vec![0.0; ring_len],
       write_head: 0,
       fire_active: false,
@@ -4016,10 +4064,11 @@ impl GlitchMachine {
     if ring_len == 0 {
       return;
     }
-    let mix_f = mix.clamp(0.0, 1.0);
-    let one_minus_mix = 1.0 - mix_f;
+    self.mix_glide.begin(mix.clamp(0.0, 1.0), frames);
 
     for i in 0..frames {
+      let mix_f = self.mix_glide.at(i);
+      let one_minus_mix = 1.0 - mix_f;
       let s_l = in_out_l[i];
       let s_r = in_out_r[i];
       // Always capture (mono downmix) so the ring stays warm regardless
@@ -4237,12 +4286,61 @@ pub struct LfoDestinationIpc {
   pub track_id: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LfoWave {
+  #[default]
+  Sine,
+  Triangle,
+  Saw,
+  Square,
+}
+
+impl LfoWave {
+  // Bipolar [-1,1] value at `phase` radians in [0, 2π). Mirrors
+  // lfoShapeValue() in src/audio/lfo.ts: triangle and square are aligned to
+  // the sine (peak at a quarter cycle), saw ramps −1→1 across the cycle.
+  fn value(self, phase: f64) -> f32 {
+    use std::f64::consts::{PI, TAU};
+    (match self {
+      LfoWave::Sine => phase.sin(),
+      LfoWave::Triangle => phase.sin().asin() * 2.0 / PI,
+      LfoWave::Saw => 2.0 * phase / TAU - 1.0,
+      LfoWave::Square => {
+        if phase < PI {
+          1.0
+        } else {
+          -1.0
+        }
+      }
+    }) as f32
+  }
+
+  // Next output, `dt` seconds after `prev`. Destinations hold one value per
+  // audio block, so a hard saw/square jump would click on gains and mixes:
+  // spread it over LFO_JUMP_SECS. Sine and triangle are used as they are.
+  fn step_toward(self, prev: f32, phase: f64, dt: f32) -> f32 {
+    let target = self.value(phase);
+    match self {
+      LfoWave::Sine | LfoWave::Triangle => target,
+      LfoWave::Saw | LfoWave::Square => {
+        let max = 2.0 * dt / LFO_JUMP_SECS;
+        prev + (target - prev).clamp(-max, max)
+      }
+    }
+  }
+}
+
+const LFO_JUMP_SECS: f32 = 0.1;
+
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LfoIpc {
   pub id: u32,
   pub rate: f32,
   pub depth: f32,
+  #[serde(default)]
+  pub shape: LfoWave,
   pub destinations: Vec<LfoDestinationIpc>,
 }
 
@@ -4252,6 +4350,7 @@ pub struct LfoIpc {
 struct LfoSnapshot {
   rate: [f32; LFO_COUNT],
   depth: [f32; LFO_COUNT],
+  shape: [LfoWave; LFO_COUNT],
   // Grouped by destination so the audio thread can apply each
   // destination's accumulated LFO output in one pass. `track_params`
   // is pre-resolved at snapshot construction time so no string lookups
@@ -4272,6 +4371,7 @@ impl LfoSnapshot {
     Self {
       rate: [0.0; LFO_COUNT],
       depth: [0.0; LFO_COUNT],
+      shape: [LfoWave::Sine; LFO_COUNT],
       groups: Vec::new(),
     }
   }
@@ -4357,6 +4457,7 @@ fn install_lfo_snapshot(lfos: Vec<LfoIpc>) {
     HashMap::new();
   let mut rate = [0.0_f32; LFO_COUNT];
   let mut depth = [0.0_f32; LFO_COUNT];
+  let mut shape = [LfoWave::Sine; LFO_COUNT];
   for lfo in &lfos {
     let id = lfo.id as usize;
     if id >= LFO_COUNT {
@@ -4364,6 +4465,7 @@ fn install_lfo_snapshot(lfos: Vec<LfoIpc>) {
     }
     rate[id] = lfo.rate.max(0.0);
     depth[id] = lfo.depth.clamp(0.0, 1.0);
+    shape[id] = lfo.shape;
     if depth[id] == 0.0 {
       continue;
     }
@@ -4397,6 +4499,7 @@ fn install_lfo_snapshot(lfos: Vec<LfoIpc>) {
   let snap = Arc::new(LfoSnapshot {
     rate,
     depth,
+    shape,
     groups,
   });
   // Atomic store; previous Arc is dropped here on the writer thread.
@@ -7910,6 +8013,8 @@ fn build_stream(
   // the snapshot's rate array. Wraps at 2π so f64 precision stays
   // stable over long sessions (years of phase accumulation).
   let mut lfo_phases: [f64; LFO_COUNT] = [0.0; LFO_COUNT];
+  // Last output per LFO, so saw/square jumps can ramp (LfoWave::step_toward).
+  let mut lfo_outs: [f32; LFO_COUNT] = [0.0; LFO_COUNT];
 
   // Engine clock restarts at 0 for every stream open — absolute frame
   // targets only make sense against the stream they were scheduled on.
@@ -7994,7 +8099,9 @@ fn build_stream(
                 lfo_phases[i] %= two_pi;
               }
             }
-            outputs[i] = lfo_phases[i].sin() as f32;
+            lfo_outs[i] =
+              snap.shape[i].step_toward(lfo_outs[i], lfo_phases[i], dt as f32);
+            outputs[i] = lfo_outs[i];
           }
           for group in &snap.groups {
             // Sum contributions weighted by depth, matching the JS
@@ -12074,6 +12181,66 @@ pub fn audio_loop_peaks() -> Vec<f32> {
 pub fn audio_set_lfos(lfos: Vec<LfoIpc>) -> Result<(), String> {
   install_lfo_snapshot(lfos);
   Ok(())
+}
+
+#[cfg(test)]
+mod lfo_wave_tests {
+  use super::*;
+
+  #[test]
+  fn block_glide_reaches_target_and_leaves_a_still_value_alone() {
+    let mut g = BlockGlide::default();
+    g.begin(0.37, 512);
+    assert!((0..512).all(|i| g.at(i) == 0.37), "first block starts on the value");
+    g.begin(0.9, 512);
+    assert!((g.at(0) - 0.37).abs() < 0.002 && (g.at(511) - 0.9).abs() < 1e-5);
+    g.begin(0.9, 64);
+    assert!((0..64).all(|i| g.at(i) == 0.9));
+  }
+
+  // Same values as lfoShapeValue() in src/audio/lfo.ts at each eighth of a cycle.
+  #[test]
+  fn shapes_match_the_js_helper() {
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    for (wave, want) in [
+      (LfoWave::Sine, [0.0, h, 1.0, h, 0.0, -h, -1.0, -h]),
+      (LfoWave::Triangle, [0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5]),
+      (LfoWave::Saw, [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75]),
+      (LfoWave::Square, [1.0, 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, -1.0]),
+    ] {
+      for (i, w) in want.iter().enumerate() {
+        let got = wave.value(i as f64 / 8.0 * std::f64::consts::TAU);
+        assert!((got - w).abs() < 1e-5, "{wave:?} at {i}/8: {got} vs {w}");
+      }
+    }
+  }
+
+  #[test]
+  fn square_jump_ramps_and_sine_passes_through() {
+    let after_flip = std::f64::consts::PI + 0.01;
+    let mut v = 1.0;
+    for _ in 0..5 {
+      v = LfoWave::Square.step_toward(v, after_flip, 0.01);
+    }
+    assert!(v.abs() < 1e-4, "halfway through the ramp: {v}");
+    for _ in 0..6 {
+      v = LfoWave::Square.step_toward(v, after_flip, 0.01);
+    }
+    assert_eq!(v, -1.0);
+    assert_eq!(LfoWave::Sine.step_toward(0.0, 1.0, 0.01), 1.0_f64.sin() as f32);
+  }
+
+  #[test]
+  fn missing_shape_is_sine() {
+    let old: LfoIpc =
+      serde_json::from_str(r#"{"id":0,"rate":0.1,"depth":0.5,"destinations":[]}"#).unwrap();
+    assert_eq!(old.shape, LfoWave::Sine);
+    let sq: LfoIpc = serde_json::from_str(
+      r#"{"id":0,"rate":0.1,"depth":0.5,"shape":"square","destinations":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(sq.shape, LfoWave::Square);
+  }
 }
 
 #[cfg(test)]

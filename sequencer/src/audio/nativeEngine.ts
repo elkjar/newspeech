@@ -4,6 +4,7 @@
 // engine was removed 2026-07-05); it grows alongside src-tauri/src/audio.rs.
 
 import type { ChannelStrip, EqType } from './channelStrip';
+import type { LFOShape } from './lfo';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export interface NativeDeviceInfo {
@@ -832,6 +833,7 @@ export interface NativeLfo {
   id: number;
   rate: number;
   depth: number;
+  shape: LFOShape;
   destinations: NativeLfoDestination[];
 }
 
