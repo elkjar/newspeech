@@ -125,6 +125,10 @@ let pendingStartFrame = 0;
 export function setPendingRecordStartFrame(frame: number): void {
   pendingStartFrame = Math.max(0, Math.floor(frame));
 }
+// The same frame for the song export, which writes its own files.
+export function peekPendingRecordStartFrame(): number {
+  return pendingStartFrame;
+}
 
 async function start(): Promise<void> {
   // Consume the aligned start frame stashed by togglePlayback for this run.

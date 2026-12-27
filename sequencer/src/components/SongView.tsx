@@ -8,7 +8,7 @@ import {
   type Track,
 } from '../state/store';
 import { sourceLabel } from '../instruments/library';
-import { exportSongMidi } from '../audio/songMidiExport';
+import { exportSong } from '../export/exportSong';
 
 // Song mode — an authored linear arrangement that overrides the autonomous
 // scene/bank advancement. Each row addresses a fully-qualified pattern as
@@ -437,28 +437,34 @@ function SongDialog({ onClose }: { onClose: () => void }) {
   const [drag, setDrag] = useState<RowDrag | null>(null);
   const [cellDrag, setCellDrag] = useState<CellDrag | null>(null);
 
-  // Offline export: the whole song, one .mid per track (songMidiExport.ts).
+  // Offline export: mix, stems and MIDI from one performance (src/export/).
   const playing = useSequencerStore((s) => s.playing);
   const pushToast = useSequencerStore((s) => s.pushToast);
-  const [exporting, setExporting] = useState(false);
-  const exportMidi = async () => {
+  const [exportPct, setExportPct] = useState<number | null>(null);
+  const exporting = exportPct !== null;
+  const runExport = async () => {
     if (exporting) return;
-    setExporting(true);
+    setExportPct(0);
     try {
-      const r = await exportSongMidi();
+      const r = await exportSong(setExportPct);
       if (r.ok) {
+        const length = `${Math.floor(r.secs / 60)}:${String(Math.floor(r.secs % 60)).padStart(2, '0')}`;
+        const peak = `peak ${r.peakDb > 0 ? '+' : ''}${r.peakDb.toFixed(1)} dB`;
         pushToast({
           kind: 'success',
-          text: `song midi saved · ${r.files} tracks · ${r.bars} bars`,
+          text: `song exported · ${length} · ${r.audioFiles} audio · ${r.midiFiles} midi · ${peak}`,
           revealPath: r.dir,
         });
+        if (r.missing.length > 0) {
+          pushToast({ kind: 'error', text: `export: ${r.missing.length} sounds are not in the library and are silent` });
+        }
       } else {
-        pushToast({ kind: 'error', text: `midi export: ${r.reason}` });
+        pushToast({ kind: 'error', text: `export: ${r.reason}` });
       }
     } catch (err) {
-      pushToast({ kind: 'error', text: `midi export failed: ${String(err)}` });
+      pushToast({ kind: 'error', text: `export failed: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
-      setExporting(false);
+      setExportPct(null);
     }
   };
 
@@ -510,16 +516,16 @@ function SongDialog({ onClose }: { onClose: () => void }) {
           </div>
           <button
             type="button"
-            onClick={() => void exportMidi()}
+            onClick={() => void runExport()}
             disabled={playing || exporting || rows.length === 0}
             title={
               playing
                 ? 'stop the transport to export'
-                : 'write the whole song as one .mid per track, without playing it (mutation dice rolled; no ghost, lfo or cc moves)'
+                : 'write the whole song as a mix, a stem per track and midi, without playing it. each export is a new performance; ghost plays if it is on'
             }
             className="px-2 h-[24px] text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors disabled:opacity-30 disabled:hover:text-white/60 disabled:hover:border-white/15"
           >
-            export midi
+            {exporting ? `exporting ${exportPct}%` : 'export'}
           </button>
           <button
             type="button"

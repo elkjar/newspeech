@@ -7492,7 +7492,7 @@ fn control_thread(rx: Receiver<EngineCommand>, state: Arc<SharedState>) {
           cons,
         ) {
           Ok((s, info)) => {
-            if let Err(e) = s.play() {
+            if let Some(Err(e)) = s.as_ref().map(|s| s.play()) {
               let _ = reply.send(Err(format!("stream play: {}", e)));
               continue;
             }
@@ -7501,7 +7501,7 @@ fn control_thread(rx: Receiver<EngineCommand>, state: Arc<SharedState>) {
             if let Ok(mut guard) = state.trigger_producer.lock() {
               *guard = Some(prod);
             }
-            _stream = Some(s);
+            _stream = s;
             // Synthesize the count-in click samples at the freshly-
             // opened device sample rate so `triggerSample` plays them
             // at native pitch (no resampling artifacts). Registry
@@ -7758,6 +7758,80 @@ fn claim_voice_slot(
   v.wt_smooth = p.wt_smooth;
 }
 
+// --- offline rendering ------------------------------------------------------
+//
+// Song export (render.rs) runs the engine with no sound card, in a process of
+// its own: the engine's state is process-wide, so it can't share one with the
+// engine that is playing live. Opening OFFLINE_DEVICE keeps the audio callback
+// here, and render_offline() calls it as fast as it returns.
+
+pub const OFFLINE_DEVICE: &str = "__offline";
+type OfflineCallback = Box<dyn FnMut(&mut [f32]) + Send>;
+static OFFLINE_CALLBACK: Mutex<Option<OfflineCallback>> = Mutex::new(None);
+
+pub fn render_offline(buf: &mut [f32]) -> Result<(), String> {
+  let mut guard = OFFLINE_CALLBACK
+    .lock()
+    .map_err(|e| format!("offline lock: {}", e))?;
+  (guard.as_mut().ok_or("the offline engine isn't open")?)(buf);
+  Ok(())
+}
+
+// The streams a stems take writes, read directly by the offline renderer
+// (after every block, so nothing can overflow however fast it runs).
+pub struct OfflineStems {
+  pub master: HeapCons<f32>,
+  pub fx: HeapCons<f32>,
+  pub reverb: HeapCons<f32>,
+  pub delay: HeapCons<f32>,
+  pub tracks: Vec<HeapCons<f32>>,
+}
+
+impl AudioEngine {
+  // Same taps as start_recording_stems, without the files and worker threads.
+  // `queue_samples` must hold at least one block of stereo.
+  pub fn start_offline_stems(
+    &self,
+    track_ids: &[String],
+    start_frame: u64,
+    queue_samples: usize,
+  ) -> Result<OfflineStems, String> {
+    let ring = || HeapRb::<f32>::new(queue_samples).split();
+    reset_all_rec_tracks();
+    let mut producers: Box<[Option<HeapProd<f32>>; MAX_STEMS]> =
+      Box::new(std::array::from_fn(|_| None));
+    let mut tracks = Vec::new();
+    for (i, id) in track_ids.iter().take(MAX_STEMS).enumerate() {
+      get_or_create_track_params(id).set_rec_track((i + 1) as u8);
+      let (prod, cons) = ring();
+      producers[i] = Some(prod);
+      tracks.push(cons);
+    }
+    let (master_p, master) = ring();
+    let (fx_p, fx) = ring();
+    let (reverb_p, reverb) = ring();
+    let (delay_p, delay) = ring();
+    let mut guard = self
+      .state
+      .trigger_producer
+      .lock()
+      .map_err(|e| format!("producer lock: {}", e))?;
+    guard
+      .as_mut()
+      .ok_or("audio device not open")?
+      .try_push(MixerCommand::StartStemsRecording {
+        master: Some(master_p),
+        fx: Some(fx_p),
+        reverb: Some(reverb_p),
+        delay: Some(delay_p),
+        tracks: producers,
+        start_frame,
+      })
+      .map_err(|_| "command queue full (offline stems)".to_string())?;
+    Ok(OfflineStems { master, fx, reverb, delay, tracks })
+  }
+}
+
 fn build_stream(
   device_name: &str,
   channels: u32,
@@ -7765,18 +7839,24 @@ fn build_stream(
   buffer_size: Option<u32>,
   state: Arc<SharedState>,
   mut consumer: HeapCons<MixerCommand>,
-) -> Result<(Stream, OpenedInfo), String> {
+) -> Result<(Option<Stream>, OpenedInfo), String> {
   let host = cpal::default_host();
-  let device = if device_name.is_empty() || device_name == "default" {
-    host
-      .default_output_device()
-      .ok_or_else(|| "no default output device".to_string())?
+  let device = if device_name == OFFLINE_DEVICE {
+    None
+  } else if device_name.is_empty() || device_name == "default" {
+    Some(
+      host
+        .default_output_device()
+        .ok_or_else(|| "no default output device".to_string())?,
+    )
   } else {
-    host
-      .output_devices()
-      .map_err(|e| format!("enumerate: {}", e))?
-      .find(|d| d.name().map(|n| n == device_name).unwrap_or(false))
-      .ok_or_else(|| format!("device not found: {}", device_name))?
+    Some(
+      host
+        .output_devices()
+        .map_err(|e| format!("enumerate: {}", e))?
+        .find(|d| d.name().map(|n| n == device_name).unwrap_or(false))
+        .ok_or_else(|| format!("device not found: {}", device_name))?,
+    )
   };
 
   let config = StreamConfig {
@@ -7788,7 +7868,10 @@ fn build_stream(
     },
   };
 
-  let actual_name = device.name().unwrap_or_else(|_| "unknown".to_string());
+  let actual_name = match &device {
+    Some(d) => d.name().unwrap_or_else(|_| "unknown".to_string()),
+    None => OFFLINE_DEVICE.to_string(),
+  };
 
   // Claim the engine clock for this stream — see ENGINE_STREAM_GEN.
   let stream_gen = ENGINE_STREAM_GEN.fetch_add(1, Ordering::AcqRel) + 1;
@@ -8051,10 +8134,7 @@ fn build_stream(
   let exit_step: f32 = 1.0 / (0.05 * sample_rate as f32 * 2.0);
 
   let cb_state = state.clone();
-  let stream = device
-    .build_output_stream(
-      &config,
-      move |buf: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+  let mut callback = move |buf: &mut [f32]| {
         // Start every block with silence; all sources are additive.
         for s in buf.iter_mut() {
           *s = 0.0;
@@ -11164,13 +11244,26 @@ fn build_stream(
         if is_current_stream {
           ENGINE_FRAMES.store(block_end_frame, Ordering::Release);
         }
-      },
-      move |err| {
-        log::error!("[audio] stream error: {}", err);
-      },
-      None,
-    )
-    .map_err(|e| format!("build stream: {}", e))?;
+  };
+  let stream = match device {
+    Some(d) => Some(
+      d.build_output_stream(
+        &config,
+        move |buf: &mut [f32], _info: &cpal::OutputCallbackInfo| callback(buf),
+        move |err| {
+          log::error!("[audio] stream error: {}", err);
+        },
+        None,
+      )
+      .map_err(|e| format!("build stream: {}", e))?,
+    ),
+    None => {
+      *OFFLINE_CALLBACK
+        .lock()
+        .map_err(|e| format!("offline lock: {}", e))? = Some(Box::new(callback));
+      None
+    }
+  };
 
   let info = OpenedInfo {
     device_name: actual_name,

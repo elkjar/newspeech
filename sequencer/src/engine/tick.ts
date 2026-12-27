@@ -553,7 +553,7 @@ export type TickEvent =
   | {
       kind: 'midi';
       // Source track — the live dispatcher routes by port/channel and ignores
-      // it; the offline song export (audio/songMidiExport.ts) files notes by it.
+      // it.
       trackId: string;
       portName: string | null;
       channel: number;

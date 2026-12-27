@@ -214,9 +214,8 @@ export async function endMidiCapture(): Promise<number> {
 }
 
 // A list of notes → one Type-0 SMF. Times are ms on any clock; `startMs` is
-// that clock's value at tick 0 and `endMs` the file's length from there. Also
-// used by the offline song export (songMidiExport.ts).
-export function smfFromNotes(
+// that clock's value at tick 0 and `endMs` the file's length from there.
+function smfFromNotes(
   name: string,
   channel: number,
   notes: SampleNote[],

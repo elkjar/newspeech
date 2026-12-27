@@ -4,6 +4,7 @@ pub mod audio;
 mod delay;
 pub mod midi;
 pub mod projectfs;
+pub mod render;
 mod reverb;
 pub mod samples;
 
@@ -441,6 +442,7 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_fade_textures,
       audio::audio_freeze_voice_params,
       audio::audio_set_lfos,
+      render::render_song,
       toggle_stream_window,
       pool_list_visuals,
       pool_get_dir,
@@ -584,6 +586,11 @@ pub fn midi_exit_cleanup(app_handle: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri::Manager;
+
+  // Song export starts this program a second time to render with no window.
+  if render::run_if_render_process() {
+    return;
+  }
 
   shared_builder()
     .plugin(tauri_plugin_updater::Builder::new().build())

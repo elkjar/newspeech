@@ -85,6 +85,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __BROADCAST_VERSION__: JSON.stringify(BROADCAST_VERSION),
   },
+  // The export worker (src/export/) loads the engine with import().
+  worker: { format: 'es' },
   // Two entries: index.html (Sequence) and broadcast.html (BROADCAST, the
   // autonomous set player — src/broadcast/). Both binaries load from the
   // same dist/ and the same dev server.
