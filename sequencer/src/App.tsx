@@ -18,6 +18,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TrackGrid } from './components/TrackGrid';
 import { ChannelScreen, ScreenModeTabs } from './components/ChannelScreen';
+import { OutputMeter } from './components/OutputMeter';
 import { MacroStrip } from './components/MacroStrip';
 import { Toasts } from './components/Toasts';
 import { BankPad } from './components/BankPad';
@@ -640,6 +641,7 @@ export function App() {
               {/* Stream window is deliberately unlisted here — no button.
                   Toggle via Cmd/Ctrl+Shift+V (see the keydown handler). */}
               <InstrumentDirtyBadge />
+              <OutputMeter />
             </div>
             <ScreenModeTabs />
             </div>

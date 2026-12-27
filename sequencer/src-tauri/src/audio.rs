@@ -40,6 +40,30 @@ use crate::reverb::ReverbBus;
 // nominally 0..1; clipped output can exceed but the visualizer clamps.
 
 static AUDIO_OUTPUT_LEVEL: AtomicU32 = AtomicU32::new(0);
+// Highest peak per side since the meter last asked (AUDIO_OUTPUT_LEVEL only
+// has the newest block, so a reader at 30 Hz misses most of them). Even
+// channels are left, odd are right. Positive floats sort the same as their
+// bits, so a plain integer max works.
+static AUDIO_METER: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+
+fn meter_note(buf: &[f32], n_ch: usize) {
+  let mut side = [0f32; 2];
+  for frame in buf.chunks_exact(n_ch.max(1)) {
+    for (ch, s) in frame.iter().enumerate() {
+      side[ch & 1] = side[ch & 1].max(s.abs());
+    }
+  }
+  if n_ch < 2 {
+    side[1] = side[0];
+  }
+  for (m, v) in AUDIO_METER.iter().zip(side) {
+    m.fetch_max(v.to_bits(), Ordering::Relaxed);
+  }
+}
+
+pub fn audio_meter_take() -> [f32; 2] {
+  [0, 1].map(|i| f32::from_bits(AUDIO_METER[i].swap(0, Ordering::Relaxed)))
+}
 // Exit fade: armed by audio_exit_cleanup() on app quit; the callback ramps
 // its output to silence over ~50 ms so the stream can be closed without the
 // DAC seeing a truncated block (the click on Cmd+Q, BROADCAST 2026-09-08).
@@ -11119,6 +11143,7 @@ fn build_stream(
           }
         }
         AUDIO_OUTPUT_LEVEL.store(peak.to_bits(), Ordering::Relaxed);
+        meter_note(buf, n_ch);
 
         // Scope tap (BROADCAST only — see SCOPE_BUF): mono mix per frame.
         if safety_limiter_enabled() && n_ch > 0 {
@@ -12259,6 +12284,18 @@ mod safety_limiter_tests {
       f += n;
     }
     out
+  }
+
+  #[test]
+  fn meter_keeps_a_one_sample_peak_until_read() {
+    let mut buf = vec![0.1f32; 512];
+    buf[101] = -1.7; // right side
+    meter_note(&buf, 2);
+    meter_note(&vec![0.05f32; 512], 2); // a quieter block after it
+    assert_eq!(audio_meter_take(), [0.1, 1.7]);
+    assert_eq!(audio_meter_take(), [0.0, 0.0]);
+    meter_note(&[0.5, -0.6], 1);
+    assert_eq!(audio_meter_take(), [0.6, 0.6]);
   }
 
   #[test]

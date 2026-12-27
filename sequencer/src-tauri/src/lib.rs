@@ -513,6 +513,9 @@ pub fn spawn_level_emitter(app_handle: tauri::AppHandle) {
     if let Err(e) = app_handle.emit("audio:level", level) {
       log::warn!("[audio:level emit] {}", e);
     }
+    if let Err(e) = app_handle.emit("audio:meter", audio::audio_meter_take()) {
+      log::warn!("[audio:meter emit] {}", e);
+    }
     let time = audio::engine_time();
     if let Err(e) = app_handle.emit("audio:time", time) {
       log::warn!("[audio:time emit] {}", e);
