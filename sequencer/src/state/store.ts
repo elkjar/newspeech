@@ -1076,7 +1076,9 @@ export interface SequencerState {
   setTrackFilterCutoff: (trackId: string, cutoff: number) => void;
   setTrackFilterResonance: (trackId: string, resonance: number) => void;
   setTrackRate: (trackId: string, rate: StepRate) => void;
-  setTrackLockTiming: (trackId: string, lock: boolean) => void;
+  // Locked = Ghost leaves the track alone. `everywhere` sets it in every
+  // pattern and scene, not only the one on screen.
+  setTrackLockTiming: (trackId: string, lock: boolean, everywhere?: boolean) => void;
   setTrackRowRatchet: (trackId: string, rowRatchet: number) => void;
   setTrackArpOn: (trackId: string, on: boolean) => void;
   setTrackOutput: (trackId: string, output: TrackOutput) => void;
@@ -2284,10 +2286,26 @@ export const useSequencerStore = create<SequencerState>((set) => ({
     set((state) => ({
       tracks: state.tracks.map((t) => (t.id === trackId ? { ...t, rate } : t)),
     })),
-  setTrackLockTiming: (trackId, lockTiming) =>
-    set((state) => ({
-      tracks: state.tracks.map((t) => (t.id === trackId ? { ...t, lockTiming } : t)),
-    })),
+  setTrackLockTiming: (trackId, lockTiming, everywhere = false) =>
+    set((state) => {
+      if (!everywhere) {
+        return { tracks: state.tracks.map((t) => (t.id === trackId ? { ...t, lockTiming } : t)) };
+      }
+      const lock = (tracks: Track[]) =>
+        tracks.map((t) => (t.id === trackId ? { ...t, lockTiming } : t));
+      const lockBanks = (banks: (BankSlot | null)[]) =>
+        banks.map((b) => (b ? { ...b, tracks: lock(b.tracks) } : b));
+      return {
+        tracks: lock(state.tracks),
+        banks: lockBanks(state.banks),
+        composition: {
+          ...state.composition,
+          scenes: state.composition.scenes.map((c) =>
+            c ? { ...c, tracks: lock(c.tracks), banks: lockBanks(c.banks) } : c,
+          ),
+        },
+      };
+    }),
   setTrackRowRatchet: (trackId, rowRatchet) => {
     const clamped = Math.max(0, Math.min(1, Number.isFinite(rowRatchet) ? rowRatchet : 0));
     markManualOverride(trackId, 'rowRatchet');

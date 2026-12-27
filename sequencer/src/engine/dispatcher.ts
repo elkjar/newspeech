@@ -53,6 +53,7 @@ import {
   tickBar as ghostTickBar,
   beforeBarCommit as ghostBeforeBarCommit,
   getGhostLeadMutation,
+  getGhostChaosRest,
 } from '../ghost/ghost';
 
 // TrackSection string → native section code (matches SECTION_* in
@@ -218,6 +219,7 @@ export function installDispatcher(): () => void {
             voicing: state.voicing,
             freeze: state.freeze,
             ghostLeadMutation: getGhostLeadMutation,
+            ghostChaosRest: getGhostChaosRest(),
             sceneStartStep: state.sceneStartStep,
             globalStep,
             when,

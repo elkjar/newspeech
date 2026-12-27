@@ -327,13 +327,13 @@ export function Track({ trackId, trackIndex }: { trackId: string; trackIndex: nu
 
       <button
         type="button"
-        onClick={() => setTrackLockTiming(track.id, !track.lockTiming)}
+        onClick={(e) => setTrackLockTiming(track.id, !track.lockTiming, e.shiftKey)}
         style={{ width: STEP_SIZE, height: STEP_SIZE }}
         className="flex items-center justify-center bg-transparent transition-colors group"
         title={
           track.lockTiming
-            ? 'timing locked — mutation only changes notes; density leaves the rhythm alone (click to unlock)'
-            : 'click to lock timing — keeps the authored rhythm fixed against mutation and density while notes evolve'
+            ? 'locked — ghost ignores this track, and density and mutation leave its rhythm alone · click to unlock this pattern · shift-click for the whole song'
+            : 'click to lock — ghost ignores this track in this pattern, and its rhythm stays as written · shift-click for the whole song'
         }
         aria-pressed={track.lockTiming}
       >

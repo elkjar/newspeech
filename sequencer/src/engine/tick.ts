@@ -644,6 +644,9 @@ export interface TickInputs {
   // tree depth (treePos). Per-track (staggered spotlight) — call with the track
   // id. 0 when ghost is off. Only used inside the useTree branch. See ghost.ts.
   ghostLeadMutation: (trackId: string) => number;
+  // Chaos as the user left it while Ghost is boosting it, else null. Locked
+  // tracks use this one, so Ghost doesn't reach them.
+  ghostChaosRest: number | null;
   sceneStartStep: number;
   // Per-tick scheduler params.
   globalStep: number;
@@ -713,6 +716,10 @@ export function runTick(inputs: TickInputs, ctx: TickContext): TickEvent[] {
     1,
   );
   const chaosMul = modChaos * 2;
+  const lockedChaosMul =
+    inputs.ghostChaosRest === null
+      ? chaosMul
+      : modulated(inputs.ghostChaosRest, inputs.lfos, GLOBAL_TRACK_ID, 'chaos', undefined, 1) * 2;
   const tBipolar = (modTension - 0.5) * 2;
   const tStableMul = Math.max(0, 1 - tBipolar);
   const tColorMul = Math.max(0, 1 + tBipolar);
@@ -813,7 +820,7 @@ export function runTick(inputs: TickInputs, ctx: TickContext): TickEvent[] {
     // "75%" means 75% of the knob regardless of chaos); the stochastic axes
     // (velocity / gate / non-lead flip + pitch) keep the chaos-amplified `mut`.
     const mutControl = modulated(track.mutation, inputs.lfos, track.id, 'mutation');
-    const mut = mutControl * chaosMul;
+    const mut = mutControl * (track.lockTiming ? lockedChaosMul : chaosMul);
     const trackRowRatchet = modulated(
       track.rowRatchet,
       inputs.lfos,

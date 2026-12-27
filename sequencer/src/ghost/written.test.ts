@@ -10,8 +10,9 @@ const { useSequencerStore: S } = await import('../state/store');
 const G = await import('./ghost');
 
 // Highest and lowest density/chaos over 200 bars with Ghost on in a set.
-function run(arranged: boolean) {
+function run(arranged: boolean, lock = false) {
   S.getState().initProject();
+  if (lock) S.getState().setTrackLockTiming(S.getState().tracks[0].id, true, true);
   S.setState((s) => ({
     workMode: 'perform',
     density: 0.41,
@@ -44,6 +45,11 @@ it('in a BROADCAST set, leaves an arranged song as written', () => {
   expect([...a.chaos]).toEqual([0.12]);
   expect([...a.notes]).toEqual([0]);
   expect(run(false).density.size).toBeGreaterThan(5);
+});
+
+it('in a BROADCAST set, plays an arranged song that has locked tracks', () => {
+  G.setNextSongProvider(() => null);
+  expect(run(true, true).density.size).toBeGreaterThan(5);
 });
 
 it('in Sequence, Ghost still plays an arranged song when turned on', () => {

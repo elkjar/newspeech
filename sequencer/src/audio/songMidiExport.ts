@@ -177,6 +177,7 @@ export async function exportSongMidi(): Promise<SongMidiExportResult> {
             voicing: s.voicing,
             freeze: false,
             ghostLeadMutation: () => 0,
+            ghostChaosRest: null,
             sceneStartStep,
             globalStep,
             when,

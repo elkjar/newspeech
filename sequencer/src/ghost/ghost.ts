@@ -414,12 +414,40 @@ function pickNextBank(
   return winner;
 }
 
-// In a BROADCAST set, a song with a written arrangement plays as written: Ghost
-// picks the order and runs the picture, and leaves density, chaos and the notes
-// alone (Chris 2026-12-27). Songs without one still get the full treatment, and
-// so does Sequence, where turning Ghost on is a choice.
-function playsAsWritten(s: ReturnType<typeof useSequencerStore.getState>): boolean {
-  return nextSongProvider !== null && s.arrangement.active && s.arrangement.rows.length > 0;
+// Chaos as the user left it while Ghost's pre-transition build (or the settle
+// after it) has it raised; null when Ghost isn't moving it.
+export function getGhostChaosRest(): number | null {
+  return state.chaosBeforeFill ?? state.lerpTarget?.chaos ?? null;
+}
+
+type StoreState = ReturnType<typeof useSequencerStore.getState>;
+
+// Any locked track, in any pattern or scene. Runs every frame, so it only looks
+// again when the song has changed.
+let lockSeen: Pick<StoreState, 'tracks' | 'banks' | 'composition'> | null = null;
+let lockFound = false;
+function songHasLocks(s: StoreState): boolean {
+  if (lockSeen && lockSeen.tracks === s.tracks && lockSeen.banks === s.banks && lockSeen.composition === s.composition) {
+    return lockFound;
+  }
+  const inTracks = (ts: { lockTiming: boolean }[]) => ts.some((t) => t.lockTiming);
+  const inBanks = (bs: StoreState['banks']) => bs.some((b) => b !== null && inTracks(b.tracks));
+  lockFound =
+    inTracks(s.tracks) ||
+    inBanks(s.banks) ||
+    s.composition.scenes.some((c) => c !== null && (inTracks(c.tracks) || inBanks(c.banks)));
+  lockSeen = { tracks: s.tracks, banks: s.banks, composition: s.composition };
+  return lockFound;
+}
+
+// In a BROADCAST set, a song with a written arrangement and no locked tracks
+// plays as written: Ghost picks the order and runs the picture, and leaves
+// density, chaos and the notes alone (Chris 2026-12-27). Locking tracks says
+// which parts to leave alone, so Ghost plays the rest. Songs without an
+// arrangement still get the full treatment, and so does Sequence, where turning
+// Ghost on is a choice.
+function playsAsWritten(s: StoreState): boolean {
+  return nextSongProvider !== null && s.arrangement.active && s.arrangement.rows.length > 0 && !songHasLocks(s);
 }
 
 function snapshotMacros(s: ReturnType<typeof useSequencerStore.getState>): BankMacros {
