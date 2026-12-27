@@ -1112,6 +1112,11 @@ export interface SequencerState {
   // stock instruments anywhere this machine's localStorage isn't) or by the
   // header badge (saveSong: false — plain bulk save). null = closed.
   instrumentGate: { as: boolean; saveSong: boolean } | null;
+  // EDIT / PERFORM (see WorkMode). Session-only; the app opens in EDIT.
+  // UI goes through state/workMode.ts, which also covers the loop/noise units.
+  workMode: WorkMode;
+  written: WrittenSong | null;
+  setWorkMode: (mode: WorkMode) => void;
   setTrackLength: (trackId: string, length: number) => void;
   setTrackPage: (trackId: string, page: number) => void;
   setTrackEuclidean: (trackId: string, partial: Partial<EuclideanParams>) => void;
@@ -1399,6 +1404,92 @@ export function resetSongToFirstSceneBank(song: Song | null): Song | null {
 // "transition pattern" convention requires no extra UI gesture.
 export const TRANSITION_SLOT_START = 14;
 
+// EDIT / PERFORM. EDIT: every hand edit is folded back into its bank and scene
+// before anything swaps them out, whoever asked for the swap (a click or song
+// mode), and Ghost is off. PERFORM: nothing sticks. `written` holds the song as
+// it stood on entering, banks and scenes come back from their stored slots,
+// saves write `written`, and leaving restores it. Shift-click still prints.
+export type WorkMode = 'edit' | 'perform';
+const WRITTEN_FX_KEYS = [
+  'tape', 'glitch', 'reverb', 'delay', 'saturation', 'master', 'channelStrips',
+] as const;
+const WRITTEN_SONG_KEYS = [
+  'songTitle', 'bpm', 'rootNote', 'scale', 'tracks', 'lfos', 'density', 'chaos',
+  'motion', 'drift', 'tension', 'voicing', 'banks', 'activeBank', 'sceneGraph',
+  'composition', 'arrangement',
+] as const;
+export type WrittenSong = Pick<
+  SequencerState,
+  (typeof WRITTEN_FX_KEYS)[number] | (typeof WRITTEN_SONG_KEYS)[number]
+>;
+
+function pickKeys<K extends keyof SequencerState>(s: SequencerState, keys: readonly K[]): Pick<SequencerState, K> {
+  const out = {} as Pick<SequencerState, K>;
+  for (const k of keys) out[k] = s[k];
+  return out;
+}
+
+function captureWritten(s: SequencerState): WrittenSong {
+  const banks = banksWithLiveActiveBank(s);
+  const scenes = composeLiveActiveScene(s);
+  return {
+    ...pickKeys(s, WRITTEN_FX_KEYS),
+    ...pickKeys(s, WRITTEN_SONG_KEYS),
+    banks,
+    composition: { ...s.composition, scenes, pendingScene: null },
+    sceneGraph: { ...s.sceneGraph, enabled: false },
+  };
+}
+
+// What a save should write: the live state in EDIT, the song as written in PERFORM.
+export function writtenState(s: SequencerState): SequencerState {
+  return s.written ? { ...s, ...s.written } : s;
+}
+
+// A new song arrived while performing: it is the written song from here on. The
+// FX a Song doesn't carry stay as they were written, not as they're being ridden.
+function recaptureWritten(s: SequencerState, keepFx: boolean): Partial<SequencerState> {
+  if (!s.written) return {};
+  const next = captureWritten(s);
+  return { written: keepFx ? { ...next, ...pickKeys(s.written as SequencerState, WRITTEN_FX_KEYS) } : next };
+}
+
+// After a file is opened: Ghost follows the mode, not the file, and while
+// performing the file becomes the written song.
+export function adoptOpenedSong(before: SequencerState): void {
+  useSequencerStore.setState((s) => {
+    if (s.workMode === 'edit') return { sceneGraph: { ...s.sceneGraph, enabled: false } };
+    if (!before.written) return {};
+    return {
+      written: captureWritten(s),
+      sceneGraph: { ...s.sceneGraph, enabled: before.sceneGraph.enabled },
+    };
+  });
+}
+
+// Fields that aren't the pattern: view state, the runtime mutation control, and
+// the band-wide knobs (their setters already write every bank; a swap carries
+// the live value over whatever the slot holds).
+const NOT_PATTERN = new Set<keyof Track>([
+  'viewPage', 'lastPitch', 'inputArmed', 'mutation', 'mute', 'solo', 'gain',
+  'fxSend', 'pan', 'filterCutoff', 'filterResonance', 'octave', 'output',
+]);
+function patternDiffers(live: Track[], stored: Track[], mutesToo: boolean): boolean {
+  if (live.length !== stored.length) return true;
+  const byId = new Map(stored.map((t) => [t.id, t]));
+  return live.some((t) => {
+    const o = byId.get(t.id);
+    if (!o) return true;
+    if (mutesToo && (t.mute !== o.mute || t.solo !== o.solo)) return true;
+    const keys = new Set([...Object.keys(t), ...Object.keys(o)] as (keyof Track)[]);
+    for (const k of keys) {
+      if (NOT_PATTERN.has(k) || t[k] === o[k]) continue;
+      if (JSON.stringify(t[k]) !== JSON.stringify(o[k])) return true;
+    }
+    return false;
+  });
+}
+
 function snapshotBank(
   state: {
     tracks: Track[];
@@ -1433,14 +1524,33 @@ function snapshotBank(
 // by capture/serialize paths so the active bank reflects current edits
 // (auto-save). Per-bank metadata (dwellBars / recipe) is carried over —
 // it isn't part of the live pattern. No-op when no active bank.
+// In song mode the mutes on screen belong to the arrangement row, so the slot
+// keeps its own. A slot whose pattern already matches is returned untouched, so
+// playing a song through never rewrites it. An empty active slot (a new project
+// that was never printed) is filled as soon as it holds a step.
 export function banksWithLiveActiveBank(
   state: SequencerState
 ): (BankSlot | null)[] {
   const { activeBank } = state;
   if (activeBank === null) return state.banks;
   const prev = state.banks[activeBank];
-  if (!prev) return state.banks;
+  if (!prev) {
+    if (!state.tracks.some((t) => t.steps.some((st) => st.on))) return state.banks;
+    const banks = state.banks.slice();
+    banks[activeBank] = snapshotBank(state, activeBank);
+    return banks;
+  }
+  const inSong = state.arrangement.active && state.arrangement.rows.length > 0;
+  if (!patternDiffers(state.tracks, prev.tracks, !inSong)) return state.banks;
   const fresh = snapshotBank(state, activeBank);
+  if (inSong) {
+    const stored = new Map(prev.tracks.map((t) => [t.id, t]));
+    fresh.tracks = fresh.tracks.map((t) => {
+      const o = stored.get(t.id);
+      return o ? { ...t, mute: o.mute, solo: o.solo } : t;
+    });
+    fresh.entropy = bankEntropyTotal(fresh);
+  }
   if (prev.dwellBars !== undefined) fresh.dwellBars = prev.dwellBars;
   if (prev.recipe !== undefined) fresh.recipe = prev.recipe;
   const banks = state.banks.slice();
@@ -1555,6 +1665,28 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   docPath: null,
   docDirty: false,
   instrumentGate: null,
+  workMode: 'edit',
+  written: null,
+  setWorkMode: (mode) => {
+    const s = useSequencerStore.getState();
+    if (mode === s.workMode) return;
+    if (mode === 'perform') {
+      const written = captureWritten(s);
+      set({
+        workMode: 'perform',
+        written,
+        banks: written.banks,
+        composition: { ...written.composition, pendingScene: s.composition.pendingScene },
+      });
+      return;
+    }
+    const w = s.written;
+    if (!w) {
+      set({ workMode: 'edit', sceneGraph: { ...s.sceneGraph, enabled: false } });
+      return;
+    }
+    restoreWritten(set, s, w);
+  },
   viewSection: 'drum',
   density: initialMacros.density,
   chaos: initialMacros.chaos,
@@ -1817,6 +1949,8 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   },
   initProject: () => {
     set((state) => ({
+      workMode: 'edit',
+      written: null,
       songTitle: null,
       docPath: null,
       docDirty: false,
@@ -2329,7 +2463,34 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       if (prev?.dwellBars !== undefined) fresh.dwellBars = prev.dwellBars;
       if (prev?.recipe !== undefined) fresh.recipe = prev.recipe;
       next[i] = fresh;
-      return { banks: next };
+      if (!state.written) return { banks: next };
+      // Printing is the one way to write the song while performing: the slot
+      // goes into the stored scene and the written song too.
+      // The stored slot keeps the scene's own levels: a pattern print is notes
+      // and sounds, a scene print is everything.
+      const put = (banks: (BankSlot | null)[], knobs: Track[]) =>
+        banks.map((b, k) => (k === i ? { ...fresh, tracks: patternInto(knobs, fresh.tracks) } : b));
+      const at = state.composition.activeScene;
+      const putScene = (c: Composition): Composition => ({
+        ...c,
+        scenes: c.scenes.map((sc, k) =>
+          sc && k === at
+            ? { ...sc, banks: put(sc.banks, sc.tracks), ...(sc.activeBank === i ? { tracks: patternInto(sc.tracks, fresh.tracks) } : {}) }
+            : sc,
+        ),
+      });
+      const w = state.written;
+      const here = w.composition.activeScene === at;
+      return {
+        banks: next,
+        composition: putScene(state.composition),
+        written: {
+          ...w,
+          composition: putScene(w.composition),
+          ...(here ? { banks: put(w.banks, w.tracks) } : {}),
+          ...(here && w.activeBank === i ? { tracks: patternInto(w.tracks, fresh.tracks) } : {}),
+        },
+      };
     });
   },
   queueBank: (i, source = 'manual') => {
@@ -2338,16 +2499,8 @@ export const useSequencerStore = create<SequencerState>((set) => ({
     const slot = state.banks[i];
     if (!slot) return;
     if (i === state.activeBank) return;
-    // Auto-save: a user-initiated bank switch commits the outgoing bank's
-    // live step edits back into its slot first (snapBank preserves the
-    // dwell/recipe metadata), so authoring across banks never loses work.
-    // Ghost auto-picks pass source='auto' to SKIP this — baking the
-    // performance's bank rotation / runtime state into saved patterns
-    // would permanently drift the authored banks.
-    const outgoing = state.activeBank;
-    if (source === 'manual' && outgoing !== null && outgoing !== i) {
-      useSequencerStore.getState().snapBank(outgoing);
-    }
+    // In EDIT the outgoing bank's edits are kept at the moment of the swap
+    // (applyBankSlot), so changes made while a swap is queued count too.
     if (!state.playing) {
       // Stopped path: globalStep is 0 after setPlaying(false) reset, so
       // sceneStartStep also lands at 0. Next play tick: sceneStep = 0.
@@ -2421,6 +2574,9 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       next[i] = null;
       return {
         banks: next,
+        // Clearing the pattern you're on leaves its notes on the grid, attached
+        // to no slot, so the next swap doesn't write them straight back.
+        activeBank: state.activeBank === i ? null : state.activeBank,
         pendingBank: state.pendingBank === i ? null : state.pendingBank,
       };
     });
@@ -2514,7 +2670,9 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   snapScene: (i) => {
     if (i < 0 || i >= COMPOSITION_SLOT_COUNT) return;
     set((state) => {
+      const name = state.composition.scenes[i]?.name;
       const scene: Scene = {
+        ...(name !== undefined ? { name } : {}),
         tracks: state.tracks.map(cloneTrack),
         // Fold the live pattern into the active bank slot so the snapped
         // scene captures current on-screen step edits (auto-save).
@@ -2536,25 +2694,35 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       };
       const scenes = state.composition.scenes.slice();
       scenes[i] = scene;
-      return { composition: { ...state.composition, scenes } };
+      const w = state.written;
+      if (w) {
+        const wScenes = w.composition.scenes.slice();
+        wScenes[i] = { ...scene, sceneGraph: { ...scene.sceneGraph, enabled: false } };
+        const here = w.composition.activeScene === i;
+        return {
+          composition: { ...state.composition, scenes },
+          written: {
+            ...w,
+            composition: { ...w.composition, scenes: wScenes },
+            ...(here ? { tracks: scene.tracks, banks: scene.banks, activeBank: scene.activeBank } : {}),
+          },
+        };
+      }
+      // The first print of a song with no scene yet: what's on screen now IS
+      // this scene. Without this, later edits belonged to no scene and a save
+      // wrote the older print instead of them.
+      const activeScene = state.composition.activeScene ?? i;
+      return { composition: { ...state.composition, scenes, activeScene } };
     });
   },
-  loadScene: (i, source = 'manual') => {
+  loadScene: (i) => {
     const state = useSequencerStore.getState();
     if (i < 0 || i >= COMPOSITION_SLOT_COUNT) return;
     const scene = state.composition.scenes[i];
     if (!scene) return;
     if (i === state.composition.activeScene) return;
-    // Auto-save: a user-initiated switch commits the outgoing scene's live
-    // edits back into its slot first, so authoring across scenes never
-    // loses work (no manual snap needed). Ghost auto-advance passes
-    // source='ghost' to SKIP this — baking runtime mutations / density
-    // fills into the saved scenes would let a performance permanently
-    // drift the authored composition.
-    const outgoing = state.composition.activeScene;
-    if (source === 'manual' && outgoing !== null && outgoing !== i) {
-      useSequencerStore.getState().snapScene(outgoing);
-    }
+    // In EDIT the outgoing scene's edits are kept at the moment of the swap
+    // (applyScene); in PERFORM they're dropped.
     if (!state.playing) {
       // Stopped path: apply immediately, same convention as queueBank.
       applyScene(set, i, scene, state.globalStep);
@@ -2882,11 +3050,12 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   },
   snapSong: (i) => {
     if (i < 0 || i >= PERFORMANCE_SLOT_COUNT) return;
-    set((state) => {
+    set((live) => {
+      const state = writtenState(live);
       // Fold the live working state into the active scene so the captured
       // song reflects current on-screen edits, not the stale snapshot for
-      // the scene being edited (auto-save — see loadScene). Other scenes
-      // capture as-is.
+      // the scene being edited. Other scenes capture as-is. While
+      // performing, the slot gets the song as written.
       const liveScenes = composeLiveActiveScene(state);
       const song: Song = {
         // Preserve the slot's user-assigned title — it's slot metadata,
@@ -3176,8 +3345,11 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       };
     });
   },
+  // Ghost only runs in PERFORM.
   setSceneGraphEnabled: (enabled) =>
-    set((state) => withSceneGraphPatch(state, { enabled })),
+    set((state) =>
+      enabled && state.workMode === 'edit' ? {} : withSceneGraphPatch(state, { enabled }),
+    ),
   setSceneGraphMinBars: (bars) =>
     set((state) => {
       const next = Math.max(1, Math.min(256, Math.floor(Number.isFinite(bars) ? bars : 1)));
@@ -3273,6 +3445,96 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   },
 }));
 
+// Patch select for tracks whose instrument, routing or program differs from the
+// one they replaced.
+function firePatchChanges(prevTracks: Track[]): void {
+  const prevById = new Map(prevTracks.map((t) => [t.id, t]));
+  const { tracks: swapped, midiOutDeviceId } = useSequencerStore.getState();
+  for (const t of swapped) {
+    const prev = prevById.get(t.id);
+    const same =
+      prev &&
+      prev.source.kind === t.source.kind &&
+      (prev.source.kind === 'empty' || prev.source.id === (t.source as { id: string }).id) &&
+      prev.midi.portName === t.midi.portName &&
+      prev.midi.channel === t.midi.channel &&
+      prev.midi.program === t.midi.program &&
+      prev.midi.bankMSB === t.midi.bankMSB &&
+      prev.midi.bankLSB === t.midi.bankLSB;
+    if (!same) fireTrackProgramChange(t, midiOutDeviceId);
+  }
+}
+
+// A pattern written into tracks that keep their own band-wide knobs.
+function patternInto(into: Track[], from: Track[]): Track[] {
+  const byId = new Map(into.map((t) => [t.id, t]));
+  return from.map((f) => {
+    const t = byId.get(f.id);
+    const c = cloneTrack(f);
+    return t
+      ? {
+          ...c, gain: t.gain, fxSend: t.fxSend, pan: t.pan, filterCutoff: t.filterCutoff,
+          filterResonance: t.filterResonance, octave: t.octave, output: t.output, mutation: t.mutation,
+        }
+      : c;
+  });
+}
+
+type StoreSet = (
+  partial: Partial<SequencerState> | ((state: SequencerState) => Partial<SequencerState>)
+) => void;
+
+// Back to EDIT: the song as written, at the bank and scene you're on, without
+// stopping the transport.
+function restoreWritten(set: StoreSet, s: SequencerState, w: WrittenSong): void {
+  const at = s.composition.activeScene;
+  const scene = at !== null ? w.composition.scenes[at] : null;
+  const src = scene ?? w;
+  const bank = s.activeBank !== null && src.banks[s.activeBank] ? s.activeBank : src.activeBank;
+  const slot = bank !== null ? src.banks[bank] : null;
+  const onWritten = !scene || at === w.composition.activeScene;
+  const tracks =
+    onWritten && bank === w.activeBank
+      ? w.tracks.map(cloneTrack)
+      : slot
+        ? patternInto(src.tracks, slot.tracks)
+        : src.tracks.map(cloneTrack);
+  const rows = w.arrangement.rows.length;
+  const clamp = (n: number) => Math.max(0, Math.min(n, rows - 1));
+  const songOn = w.arrangement.active && !s.arrangement.active;
+  set({
+    ...w,
+    workMode: 'edit',
+    written: null,
+    tracks: withInputArm(s.tracks, tracks),
+    banks: src.banks,
+    activeBank: bank,
+    pendingBank: null,
+    pendingArrangementBank: null,
+    freeze: false,
+    sceneGraph: { ...src.sceneGraph, enabled: false },
+    composition: { ...w.composition, activeScene: scene ? at : w.composition.activeScene, pendingScene: null },
+    arrangement: {
+      ...w.arrangement,
+      active: s.arrangement.active && w.arrangement.active,
+      cursor: clamp(s.arrangement.cursor),
+      displayCursor: clamp(s.arrangement.displayCursor),
+      cursorStartStep: s.arrangement.cursorStartStep,
+      pendingEnd: s.arrangement.pendingEnd,
+    },
+  });
+  clearOverlay();
+  unfreezeLFOs();
+  resetPadDrift();
+  resetBranchWalk();
+  resetStepAccumulators();
+  resetChordContext(w.rootNote, w.scale);
+  firePatchChanges(s.tracks);
+  const st = useSequencerStore.getState();
+  if (songOn) st.setArrangementActive(true);
+  else if (st.arrangement.active) st.applyArrangementRowMutes(st.arrangement.displayCursor);
+}
+
 function applyBankSlot(
   set: (
     partial:
@@ -3302,6 +3564,9 @@ function applyBankSlot(
   // XL3 + the reworked mutation engine), not authored per pattern. Remaining
   // pattern fields (steps / length / rowRatchet / rate / lockTiming /
   // euclidean) come from the bank as before.
+  if (useSequencerStore.getState().workMode === 'edit') {
+    set((s) => ({ banks: banksWithLiveActiveBank(s) }));
+  }
   const currentTracks = useSequencerStore.getState().tracks;
   const globalsById = new Map<string, Partial<Track>>();
   for (const t of currentTracks) {
@@ -3345,21 +3610,7 @@ function applyBankSlot(
   // or program/bank differs from the one it replaces gets its PC now (used
   // to wait for the next transport start). Unchanged tracks send nothing —
   // a repeated PC reloads the patch and cuts held notes on a lot of synths.
-  const prevById = new Map(currentTracks.map((t) => [t.id, t]));
-  const { tracks: swapped, midiOutDeviceId } = useSequencerStore.getState();
-  for (const t of swapped) {
-    const prev = prevById.get(t.id);
-    const same =
-      prev &&
-      prev.source.kind === t.source.kind &&
-      (prev.source.kind === 'empty' || prev.source.id === (t.source as { id: string }).id) &&
-      prev.midi.portName === t.midi.portName &&
-      prev.midi.channel === t.midi.channel &&
-      prev.midi.program === t.midi.program &&
-      prev.midi.bankMSB === t.midi.bankMSB &&
-      prev.midi.bankLSB === t.midi.bankLSB;
-    if (!same) fireTrackProgramChange(t, midiOutDeviceId);
-  }
+  firePatchChanges(currentTracks);
   // Pad voicing-drift counters are keyed by trackId. Reset so a swapped-in
   // pattern's drift cadence starts fresh rather than mid-cycle from the
   // previous pattern's trigger count.
@@ -3457,6 +3708,9 @@ function applyScene(
   scene: Scene,
   atGlobalStep: number
 ): void {
+  if (useSequencerStore.getState().workMode === 'edit') {
+    set((s) => ({ composition: { ...s.composition, scenes: composeLiveActiveScene(s) } }));
+  }
   set((state) => ({
     tracks: withInputArm(state.tracks, scene.tracks.map(cloneTrack)),
     banks: scene.banks.map((b) =>
@@ -3506,7 +3760,9 @@ export function composeLiveActiveScene(state: SequencerState): (Scene | null)[] 
   const { composition } = state;
   if (composition.activeScene === null) return composition.scenes;
   const scenes = composition.scenes.slice();
+  const stored = scenes[composition.activeScene];
   scenes[composition.activeScene] = {
+    ...(stored?.name !== undefined ? { name: stored.name } : {}),
     tracks: state.tracks,
     banks: banksWithLiveActiveBank(state),
     activeBank: state.activeBank,
@@ -3518,7 +3774,8 @@ export function composeLiveActiveScene(state: SequencerState): (Scene | null)[] 
       tension: state.tension,
       voicing: state.voicing,
     },
-    sceneGraph: state.sceneGraph,
+    // Ghost on/off is the session's, not the scene's.
+    sceneGraph: { ...state.sceneGraph, enabled: stored?.sceneGraph.enabled ?? false },
   };
   return scenes;
 }
@@ -3614,6 +3871,7 @@ function applySong(
       tailOutBarsRemaining: 0,
     },
   }));
+  set((s) => recaptureWritten(s, true));
   clearOverlay();
   unfreezeLFOs();
   resetPadDrift();

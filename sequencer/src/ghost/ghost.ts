@@ -414,6 +414,14 @@ function pickNextBank(
   return winner;
 }
 
+// In a BROADCAST set, a song with a written arrangement plays as written: Ghost
+// picks the order and runs the picture, and leaves density, chaos and the notes
+// alone (Chris 2026-12-27). Songs without one still get the full treatment, and
+// so does Sequence, where turning Ghost on is a choice.
+function playsAsWritten(s: ReturnType<typeof useSequencerStore.getState>): boolean {
+  return nextSongProvider !== null && s.arrangement.active && s.arrangement.rows.length > 0;
+}
+
 function snapshotMacros(s: ReturnType<typeof useSequencerStore.getState>): BankMacros {
   return {
     density: s.density,
@@ -536,7 +544,7 @@ function densityTick(): void {
     densityRAF = null;
     return;
   }
-  if (userDensityOverrideBars <= 0) {
+  if (userDensityOverrideBars <= 0 && !playsAsWritten(s)) {
     const cur = s.density;
     const diff = state.densityTarget - cur;
     if (Math.abs(diff) > 0.0005) {
@@ -612,7 +620,8 @@ export function beforeBarCommit(): void {
   if (
     store.pendingBank !== null &&
     store.sceneGraph.enabled &&
-    store.sceneGraph.transitionBars > 0
+    store.sceneGraph.transitionBars > 0 &&
+    !playsAsWritten(store)
   ) {
     state.lerpSource = snapshotMacros(store);
   } else {
@@ -690,12 +699,13 @@ export function tickBar(globalStep: number): void {
   if (userDensityOverrideBars > 0) userDensityOverrideBars--;
   const store = useSequencerStore.getState();
   const { sceneGraph, banks, activeBank, pendingBank } = store;
+  const ghostPlays = sceneGraph.enabled && !playsAsWritten(store);
 
   // Per-lead staggered ghost mutation — recompute every bar (before the scene-
   // change early-return so it always tracks). Each track gets its own arc ×
   // spotlight envelope, so development rotates between leads. currentShapeIntensity
   // is the [0,1] arc curve (0 for sustain). Held empty (→ 0) when disabled.
-  if (sceneGraph.enabled) {
+  if (ghostPlays) {
     const intensity = currentShapeIntensity(globalStep);
     const barTime = globalStep / STEPS_PER_BAR;
     const span = GHOST_LEAD_MUT_CEILING - GHOST_LEAD_MUT_BASE;
@@ -796,7 +806,7 @@ export function tickBar(globalStep: number): void {
     // swap. Settle it back to the pre-build baseline instead: hand that to the
     // lerp as its chaos target when a transition lerp runs (so it ramps the build
     // back down), else restore it directly.
-    const chaosRest = state.chaosBeforeFill;
+    const chaosRest = playsAsWritten(store) ? null : state.chaosBeforeFill;
     state.chaosBeforeFill = null;
 
     // Color-macro lerp setup. Only if beforeBarCommit captured a source on
@@ -856,7 +866,7 @@ export function tickBar(globalStep: number): void {
   const elapsedBars = Math.floor((globalStep - state.sceneStartStep) / STEPS_PER_BAR);
   const remaining = Math.max(0, state.dwellTargetBars - elapsedBars);
 
-  if (sceneGraph.enabled) {
+  if (ghostPlays) {
     // Pre-transition fill takes priority over mid-scene fills. Outside
     // the fill zone, tickDensity decides between continuing a mid-fill,
     // rolling a new one (probability scaled by shape intensity), or

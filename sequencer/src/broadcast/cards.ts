@@ -10,6 +10,7 @@
 //     <body line>                         up to two more
 //
 // Tokens filled live: {uptime} {songs} {played} {song} {bpm} {time}.
+// {played} is the number of the song on air, starting at 1.
 // README.txt is ignored. The folder is re-scanned every minute so cards can
 // be dropped in while the runner is up.
 //
@@ -126,7 +127,7 @@ export function renderCardLine(line: string): string {
   return line
     .replace(/\{uptime\}/g, fmtUptime(b.startedAt, Date.now()))
     .replace(/\{songs\}/g, String(b.entries.length))
-    .replace(/\{played\}/g, String(b.played))
+    .replace(/\{played\}/g, String(b.played + 1))
     .replace(/\{song\}/g, s.songTitle ?? 'untitled')
     .replace(/\{bpm\}/g, String(Math.round(s.bpm)))
     .replace(/\{time\}/g, time);

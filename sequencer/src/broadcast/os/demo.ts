@@ -44,6 +44,7 @@ export function seedDemo(): void {
   });
   const seq = useSequencerStore.getState();
   useSequencerStore.setState({
+    workMode: 'perform',
     songTitle: 'piper-maru-EXT',
     bpm: 128,
     rootNote: 3,

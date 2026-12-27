@@ -15,8 +15,9 @@ import {
   type Arrangement,
   type ArrangementRow,
   DEFAULT_ARRANGEMENT,
-  type SequencerState,
   banksWithLiveActiveBank,
+  composeLiveActiveScene,
+  writtenState,
   resetSceneToFirstBank,
   resetSongToFirstSceneBank,
 } from './store';
@@ -38,14 +39,13 @@ import { DEFAULT_MASTER_PARAMS, type MasterParams } from '../audio/master';
 import { hydrateChannelStrips, type ChannelStrip } from '../audio/channelStrip';
 import {
   applyLoopSettings,
-  loopParamValues,
   type LoopSettings,
 } from '../audio/loops';
 import {
   applyNoiseSettings,
-  noiseSettingsValues,
   type NoiseSettings,
 } from '../audio/noise';
+import { songOpened, writtenUnits } from './workMode';
 import { resetChordContext } from '../audio/chordContext';
 import { resetPadDrift } from '../audio/padState';
 import { resetBranchWalk } from '../audio/treeState';
@@ -116,14 +116,17 @@ function clamp01(v: unknown, fallback = 0.5): number {
 const CURRENT_VERSION = 3;
 
 export function exportProject(): string {
-  const s = useSequencerStore.getState();
+  // While performing, a save is the song as written, never the performance.
+  const s = writtenState(useSequencerStore.getState());
+  const units = writtenUnits();
   // Save at the top: the active bank/scene position is NOT persisted — a
   // loaded piece always starts at scene 1 / bank 1 (2026-05-29). Every scene
   // is reset to bank 1, and the top-level live state is serialized as scene 1 /
   // bank 1's content so it loads coherently with no load-time reset.
-  const comp = compositionWithLiveActiveScene(s);
+  const comp: Composition = { ...s.composition, scenes: composeLiveActiveScene(s) };
   const resetScenes = comp.scenes.map(resetSceneToFirstBank);
-  const scene0 = resetScenes[0];
+  // On no scene (the active one was cleared): the live state isn't scene 1.
+  const scene0 = comp.activeScene === null ? null : resetScenes[0];
   const liveBanks = banksWithLiveActiveBank(s);
   const topTracks = scene0 ? scene0.tracks : liveBanks[0]?.tracks ?? s.tracks;
   const topBanks = scene0 ? scene0.banks : liveBanks;
@@ -151,8 +154,8 @@ export function exportProject(): string {
     saturation: s.saturation,
     master: s.master,
     channelStrips: s.channelStrips,
-    loop: loopParamValues(),
-    noise: noiseSettingsValues(),
+    loop: units.loop,
+    noise: units.noise,
     banks: topBanks,
     activeBank: 0,
     sceneGraph: s.sceneGraph,
@@ -161,38 +164,6 @@ export function exportProject(): string {
     arrangement: { ...s.arrangement, cursor: 0, displayCursor: 0, cursorStartStep: 0, pendingEnd: false },
   };
   return JSON.stringify(data, null, 2);
-}
-
-// The active scene is represented by the LIVE working state (s.tracks /
-// s.banks / macros / sceneGraph), while composition.scenes[activeScene]
-// holds the snapshot from when the scene was last snapped — stale the
-// moment the user edits anything. applyScene never snaps the outgoing
-// scene back, so without this the export's composition would carry the
-// pre-edit snapshot for the scene currently on screen. Fold the live
-// state into the active slot so an exported song round-trips every
-// scene at its current state. No store mutation — the returned object is
-// only used for serialization (JSON.stringify deep-copies).
-function compositionWithLiveActiveScene(s: SequencerState): Composition {
-  const { composition } = s;
-  if (composition.activeScene === null) return composition;
-  const scenes = composition.scenes.slice();
-  scenes[composition.activeScene] = {
-    tracks: s.tracks,
-    // Fold the live pattern into the active bank slot too — the active
-    // bank's step edits live in s.tracks, not s.banks[activeBank].
-    banks: banksWithLiveActiveBank(s),
-    activeBank: s.activeBank,
-    macros: {
-      density: s.density,
-      chaos: s.chaos,
-      motion: s.motion,
-      drift: s.drift,
-      tension: s.tension,
-      voicing: s.voicing,
-    },
-    sceneGraph: s.sceneGraph,
-  };
-  return { ...composition, scenes };
 }
 
 export function hydrateTape(v: unknown): TapeParams {
@@ -1013,6 +984,7 @@ export function importProject(json: string): boolean {
       ? requestedActive
       : 0;
 
+  const before = useSequencerStore.getState();
   useSequencerStore.setState({
     songTitle:
       typeof data.name === 'string' && data.name.trim() ? data.name : null,
@@ -1053,6 +1025,7 @@ export function importProject(json: string): boolean {
     tieAnchor: null,
     hoveredStep: null,
     sceneGraph: hydrateSceneGraph(data.sceneGraph),
+    written: null,
     ghostBarsRemaining: 0,
     ghostTargetBars: 0,
     composition: hydrateComposition(data.composition, tracks, banks),
@@ -1075,6 +1048,7 @@ export function importProject(json: string): boolean {
   // engine). Absent blocks (older files) reset the units to defaults.
   applyLoopSettings(data.loop);
   applyNoiseSettings(data.noise);
+  songOpened(before);
   // Re-seed the chord context so followers (root-follow / chord-tone tracks)
   // have a sensible starting harmony before the chord master plays its first
   // step on the loaded project's scale.

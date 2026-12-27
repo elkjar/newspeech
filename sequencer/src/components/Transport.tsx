@@ -3,6 +3,7 @@ import { useSequencerStore } from '../state/store';
 import { togglePlayback, tapTempo } from '../audio/transport';
 import { NOTE_NAMES, SCALES } from '../audio/scale';
 import { exportProject, importProject, filenameSlug } from '../state/persist';
+import { setWorkMode } from '../state/workMode';
 import { setDocument, adoptLoadedFile } from '../state/document';
 import { unsavedVoiceIds, useVoiceEditsStore } from '../instruments/voiceEditsStore';
 import { presetsForTarget } from '../instruments/library';
@@ -21,6 +22,16 @@ const SONG_FILTER = [{ name: 'newspeech song', extensions: ['seq', 'seqcomp'] }]
 // silently, document-app style. `as: true` (Cmd+Shift+S / shift-click)
 // forces the dialog; the picked path becomes the binding, so the NEXT
 // save is silent. An unbound save also runs the dialog.
+// Save as asked for by a person (button, Cmd+S). Off while performing.
+export function requestSave(as: boolean): void {
+  const s = useSequencerStore.getState();
+  if (s.workMode === 'perform') {
+    s.pushToast({ kind: 'error', text: 'save is off in perform · switch to edit' });
+    return;
+  }
+  void saveProject({ as });
+}
+
 export async function saveProject(
   opts: { as?: boolean; skipInstrumentGate?: boolean } = {},
 ) {
@@ -139,22 +150,56 @@ export async function loadProjectFromPicker(): Promise<void> {
 const TOP_BAR_BUTTON =
   'bg-transparent border border-white/15 hover:border-white/50 transition-colors inline-flex items-center justify-center text-white/60 hover:text-white';
 
+const WORK_MODES = [
+  { id: 'edit', title: 'edit — every change you make is kept in the song · ghost is off' },
+  { id: 'perform', title: 'perform — nothing you do changes the song · shift-click a pattern or scene to keep it' },
+] as const;
+
+export function WorkModeSwitch() {
+  const mode = useSequencerStore((s) => s.workMode);
+  return (
+    <div className="flex border border-white/15 text-[10px] uppercase tracking-widest" style={{ height: 20 }}>
+      {WORK_MODES.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          title={m.title}
+          aria-pressed={mode === m.id}
+          onClick={(e) => {
+            setWorkMode(m.id);
+            // Space must stay play/stop, not re-press this button.
+            e.currentTarget.blur();
+          }}
+          className={`px-2 transition-colors ${mode === m.id ? 'bg-white text-ink' : 'text-white/60 hover:text-white'}`}
+        >
+          {m.id}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function SongFileButtons() {
   const fileRef = useRef<HTMLInputElement>(null);
   const docPath = useSequencerStore((s) => s.docPath);
+  const performing = useSequencerStore((s) => s.workMode === 'perform');
   return (
     <div className="flex items-center gap-2">
+      <WorkModeSwitch />
       <button
         type="button"
+        disabled={performing}
         title={
-          docPath
+          performing
+            ? 'save is off in perform'
+            : docPath
             ? `save — overwrite ${docPath} · shift-click: save as…`
             : 'save the current song as a .seq file'
         }
         aria-label="save song"
         style={{ width: 20, height: 20 }}
-        className={TOP_BAR_BUTTON}
-        onClick={(e) => void saveProject({ as: e.shiftKey })}
+        className={`${TOP_BAR_BUTTON} disabled:opacity-30 disabled:pointer-events-none`}
+        onClick={(e) => requestSave(e.shiftKey)}
       >
         <SaveIcon />
       </button>

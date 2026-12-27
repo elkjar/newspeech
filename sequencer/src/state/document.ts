@@ -41,6 +41,8 @@ function scrubVolatile(node: unknown): void {
     for (const k of VOLATILE_MACROS) if (k in m) m[k] = 0;
   }
   if (typeof o.mutation === 'number' && Array.isArray(o.steps)) o.mutation = 0;
+  // Record arm is rig state, not song content.
+  if ('inputArmed' in o && Array.isArray(o.steps)) delete o.inputArmed;
   for (const v of Object.values(o)) scrubVolatile(v);
 }
 
@@ -114,6 +116,7 @@ const WATCHED: (keyof SequencerState)[] = [
   'delay',
   'saturation',
   'master',
+  'channelStrips',
   'banks',
   'activeBank',
   'sceneGraph',

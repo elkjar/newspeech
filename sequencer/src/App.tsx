@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PlayButton, RecordButton, CountInButton, MetronomeButton, MultiButton, TransportControls, InitButton, SongFileButtons, SongTitleInput, InstrumentDirtyBadge, loadProjectFromText, saveProject, loadProjectFromPicker } from './components/Transport';
+import { PlayButton, RecordButton, CountInButton, MetronomeButton, MultiButton, TransportControls, InitButton, SongFileButtons, SongTitleInput, InstrumentDirtyBadge, loadProjectFromText, saveProject, requestSave, loadProjectFromPicker } from './components/Transport';
 import { saveAllVoiceEdits } from './instruments/saveInstrument';
 import { unsavedVoiceLabels } from './instruments/voiceEditsStore';
 import {
@@ -446,7 +446,7 @@ export function App() {
       // input-focus guard: saving must work while a text field has focus.
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void saveProject({ as: e.shiftKey });
+        requestSave(e.shiftKey);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {

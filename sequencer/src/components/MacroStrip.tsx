@@ -81,6 +81,7 @@ function DwellReadout() {
 function AutoButton() {
   const enabled = useSequencerStore((s) => s.sceneGraph.enabled);
   const setSceneGraphEnabled = useSequencerStore((s) => s.setSceneGraphEnabled);
+  const editing = useSequencerStore((s) => s.workMode === 'edit');
   const learn = useMidiLearn('transport:ghost');
   const dotSize = MACRO_SIZE * 0.36;
   const handleClick = () => {
@@ -97,10 +98,11 @@ function AutoButton() {
       onClick={handleClick}
       aria-pressed={enabled}
       aria-label="auto"
+      aria-disabled={editing}
       title={
         learn.isLearnTarget
           ? 'auto — learning…'
-          : `${enabled ? 'auto · ghost walking' : 'auto · manual'}${titleSuffix}`
+          : `${editing ? 'auto · off in edit, switch to perform' : enabled ? 'auto · ghost walking' : 'auto · manual'}${titleSuffix}`
       }
       style={{ width: MACRO_SIZE, height: MACRO_SIZE }}
       className="relative flex items-center justify-center bg-transparent cursor-pointer group"
@@ -111,7 +113,9 @@ function AutoButton() {
           'block rounded-full border transition-colors',
           enabled
             ? 'bg-white border-white'
-            : 'border-white/30 group-hover:border-white',
+            : editing
+              ? 'border-white/10'
+              : 'border-white/30 group-hover:border-white',
         ].join(' ')}
       />
       {learn.learning && (learn.isLearnTarget || learn.bound) && (

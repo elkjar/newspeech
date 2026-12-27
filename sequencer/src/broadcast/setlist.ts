@@ -81,6 +81,8 @@ export interface BroadcastState {
   status: BroadcastStatus;
   error: string | null;
   played: number;
+  // `--no-ghost`: the set runs in order with Ghost off (songs play as written).
+  ghost: boolean;
   startedAt: number | null;
   // Every folder / file path the set was built from (launch args + drops);
   // CARDS/ and INTERSTITIALS/ are looked up beside these.
@@ -108,6 +110,7 @@ export const useBroadcast = create<BroadcastState>((set) => ({
   status: 'idle',
   error: null,
   played: 0,
+  ghost: true,
   startedAt: null,
   setPaths: [],
   slotFx: {},
@@ -530,9 +533,9 @@ export async function loadAndStartSet(paths: string[]): Promise<void> {
     useBroadcast.setState({ current: first, status: 'running', startedAt: Date.now() });
     console.info(`[broadcast] set loaded: ${useBroadcast.getState().entries.length} item(s); first: ${firstEntry.name} (record)`);
     bootLog(`set: ${useBroadcast.getState().entries.length} items · ${paths.map((p) => p.split('/').filter(Boolean).pop()).join(', ')}`);
-    bootLog(`mode: ${useBroadcast.getState().mode} · ghost: on`);
+    bootLog(`mode: ${useBroadcast.getState().mode} · ghost: ${useBroadcast.getState().ghost ? 'on' : 'off'}`);
     bootLog(`first: ${firstEntry.name} (record, ${firstAudio.durationSecs.toFixed(0)} s)`);
-    useSequencerStore.getState().setSceneGraphEnabled(true);
+    useSequencerStore.getState().setSceneGraphEnabled(useBroadcast.getState().ghost);
     await stationBootGate();
     if (gen !== loadGen) return;
     bootLog('record: start');
@@ -550,14 +553,14 @@ export async function loadAndStartSet(paths: string[]): Promise<void> {
   useBroadcast.setState((s) => ({ current: first, status: 'running', startedAt: Date.now(), slotFx: { ...s.slotFx, [slot]: read.fx } }));
   console.info(`[broadcast] set loaded: ${useBroadcast.getState().entries.length} song(s); first: ${firstEntry.name} (slot ${slot})`);
   bootLog(`set: ${useBroadcast.getState().entries.length} items · ${paths.map((p) => p.split('/').filter(Boolean).pop()).join(', ')}`);
-  bootLog(`mode: ${useBroadcast.getState().mode} · ghost: on`);
+  bootLog(`mode: ${useBroadcast.getState().mode} · ghost: ${useBroadcast.getState().ghost ? 'on' : 'off'}`);
   bootLog(`loading ${read.voices.length} voices for ${firstEntry.name}`);
   await preloadVoices(read.voices);
   if (gen !== loadGen) return;
   bootLog(`first: ${firstEntry.name}`);
   // Ghost drives everything in BROADCAST. Session-level flag — applySong
   // preserves it across every swap.
-  useSequencerStore.getState().setSceneGraphEnabled(true);
+  useSequencerStore.getState().setSceneGraphEnabled(useBroadcast.getState().ghost);
   await prepareNext();
   const nx = useBroadcast.getState();
   if (nx.next !== null && nx.entries[nx.next]) bootLog(`staged: ${nx.entries[nx.next].name}`);

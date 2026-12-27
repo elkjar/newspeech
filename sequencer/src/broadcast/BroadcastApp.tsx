@@ -90,12 +90,14 @@ interface LaunchArgs {
   songs: number | null;
   // Open with this song (name), then the pick mode takes over.
   first: string | null;
+  // Ghost off for this run; not remembered.
+  noGhost: boolean;
   // Dev: force every song to N bars.
   songBars: number | null;
 }
 
 function parseLaunchArgs(argv: string[]): LaunchArgs {
-  const out: LaunchArgs = { set: [], samples: null, device: null, songBars: null, gapEvery: null, autostart: false, noAutostart: false, songs: null, first: null };
+  const out: LaunchArgs = { set: [], samples: null, device: null, songBars: null, gapEvery: null, autostart: false, noAutostart: false, songs: null, first: null, noGhost: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i] ?? null;
@@ -111,6 +113,7 @@ function parseLaunchArgs(argv: string[]): LaunchArgs {
     else if (a.startsWith('--song-bars=')) out.songBars = Number(a.slice(12)) || null;
     else if (a === '--autostart' || a === '--go') out.autostart = true;
     else if (a === '--no-autostart') out.noAutostart = true; // forget a remembered autostart
+    else if (a === '--no-ghost') out.noGhost = true;
     else if (a === '--first') out.first = next() ?? null;
     else if (a.startsWith('--first=')) out.first = a.slice(8) || null;
     else if (a === '--songs') out.songs = Number(next()) || null;
@@ -135,6 +138,8 @@ function BroadcastEngine({ args }: { args: LaunchArgs }) {
   useEffect(() => installStationBoot({ set: cfg.setPaths, samples: cfg.samplesDir, device: cfg.device, autostart: cfg.autostart }), [cfg]);
   useEffect(() => {
     if (NATIVE) document.body.classList.add('tauri-native');
+    // On air is always a performance: Ghost may run and nothing is written back.
+    useSequencerStore.setState({ workMode: 'perform' });
     return bootEngine({ initProject: false, controllers: false });
   }, []);
   useEffect(() => {
@@ -142,7 +147,7 @@ function BroadcastEngine({ args }: { args: LaunchArgs }) {
     if (cfg.device) presetNativeDeviceName(cfg.device);
     useBroadcast.getState().setDevSongBars(args.songBars);
     useGap.setState({ devEvery: args.gapEvery, songLimit: cfg.songs });
-    useBroadcast.setState({ firstPick: cfg.first });
+    useBroadcast.setState({ firstPick: cfg.first, ghost: !args.noGhost });
     startSamplesBoot();
   }, [args, cfg]);
   // Interstitials + idents: the conductor owns occasional song ends; cards
