@@ -150,7 +150,7 @@ async function record(req: ExportRequest): Promise<ExportRecording> {
     { feedEngineTime, engineTimeToPerfMs },
     { togglePlayback },
     { peekPendingRecordStartFrame },
-    { beginMidiCapture, endMidiCapture },
+    { beginMidiCapture, alignMidiCapture, endMidiCapture },
     { samplePlayer },
     { scanAndLoadUserSamples },
     { installDispatcher },
@@ -223,15 +223,12 @@ async function record(req: ExportRequest): Promise<ExportRecording> {
   await advance(200 + Math.random() * req.maxWaitSecs * 1000);
 
   const sampleMidi = new Map(files.filter((f) => f.sample).map((f) => [f.id, f]));
-  let startFrame = 0;
-  // As a stems take does: open the MIDI files on the play edge, at the downbeat.
-  const unsubscribe = useSequencerStore.subscribe((s) => {
-    if (!s.playing) return;
-    unsubscribe();
-    startFrame = peekPendingRecordStartFrame();
-    beginMidiCapture('', engineTimeToPerfMs(startFrame / req.sampleRate), sampleMidi);
-  });
+  // Listen from before play: togglePlayback sends the first step's notes before
+  // it returns.
+  beginMidiCapture('', nowMs, sampleMidi);
   await settle(togglePlayback());
+  const startFrame = peekPendingRecordStartFrame();
+  alignMidiCapture(engineTimeToPerfMs(startFrame / req.sampleRate));
   if (!get().playing) throw new Error('the song did not start');
 
   const bars = get().arrangement.rows.reduce((n, r) => n + Math.max(1, Math.floor(r.bars)), 0);

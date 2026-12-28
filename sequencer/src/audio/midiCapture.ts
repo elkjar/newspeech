@@ -169,6 +169,19 @@ export function beginMidiCapture(
   };
 }
 
+// For a take opened just before play, once the downbeat is known: tick 0 moves
+// there, and anything sent a touch ahead of it lands on it.
+export function alignMidiCapture(startPerfMs: number): void {
+  if (!capture) return;
+  capture.startPerfMs = startPerfMs;
+  for (const d of capture.destinations.values()) {
+    for (const e of d.events) e.atMs = Math.max(e.atMs, startPerfMs);
+  }
+  for (const list of capture.sampleNotes.values()) {
+    for (const n of list) n.onMs = Math.max(n.onMs, startPerfMs);
+  }
+}
+
 // Close the take and write its files. Resolves to the number written.
 export async function endMidiCapture(): Promise<number> {
   const c = capture;

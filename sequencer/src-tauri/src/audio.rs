@@ -5853,6 +5853,9 @@ enum MixerCommand {
     tracks: Box<[Option<HeapProd<f32>>; MAX_STEMS]>,
     // Aligned capture start (see StartCombinedRecording::start_frame).
     start_frame: u64,
+    // true = each track's stem is its full sound, before the FX send takes its
+    // share (song export). false = what the track puts straight in the mix.
+    pre_send: bool,
   },
   StopStemsRecording,
   Trigger {
@@ -6969,6 +6972,7 @@ impl AudioEngine {
           delay: Some(delay),
           tracks,
           start_frame,
+          pre_send: false,
         })
         .map_err(|_| "command queue full (start stems)".to_string())
     })();
@@ -7788,7 +7792,10 @@ pub struct OfflineStems {
 }
 
 impl AudioEngine {
-  // Same taps as start_recording_stems, without the files and worker threads.
+  // Same taps as start_recording_stems, without the files and worker threads,
+  // except that a track's stem is taken before its FX send, so it is whole
+  // however much of it goes to the FX. The fx stream is then a copy to blend
+  // in: tracks + fx + reverb + delay is more than the mix.
   // `queue_samples` must hold at least one block of stereo.
   pub fn start_offline_stems(
     &self,
@@ -7826,6 +7833,7 @@ impl AudioEngine {
         delay: Some(delay_p),
         tracks: producers,
         start_frame,
+        pre_send: true,
       })
       .map_err(|_| "command queue full (offline stems)".to_string())?;
     Ok(OfflineStems { master, fx, reverb, delay, tracks })
@@ -7914,6 +7922,7 @@ fn build_stream(
   // so WAV frame 0 lands on the first musical downbeat (no leading dead-space).
   // Set by the Start*Recording commands; 0 = capture immediately.
   let mut rec_start_frame: u64 = 0;
+  let mut stems_pre_send = false;
   // Per-track dry scratch (accumulated in the voice loop). fx_stem is a
   // snapshot of the mangler bus taken before reverb/delay fold in (overwritten
   // via copy, so no per-block clear). Allocated once here, never on the hot
@@ -9060,6 +9069,7 @@ fn build_stream(
               delay,
               tracks,
               start_frame,
+              pre_send,
             } => {
               // Move the boxed per-track producer array into audio-thread
               // state (the emptied box frees once, off the hot path). All
@@ -9069,6 +9079,7 @@ fn build_stream(
               reverb_rec_producer = reverb;
               delay_rec_producer = delay;
               stem_rec_producers = *tracks;
+              stems_pre_send = pre_send;
               rec_start_frame = start_frame;
             }
             MixerCommand::StopStemsRecording => {
@@ -10009,15 +10020,17 @@ fn build_stream(
               // Per-track dry stem tap — the voice's actual dry contribution to
               // the master (ls·gain·pan·dry_scale, identical to the buf write
               // below). Sends are additive, so Σ(track stems) + fx + reverb +
-              // delay reconstructs the pre-master mix exactly. Gated by
+              // delay reconstructs the pre-master mix exactly (an export's
+              // stems leave dry_scale out: see pre_send). Gated by
               // `stems_recording` so a voice carrying a stale rec_track (set on a
               // prior take, not yet overwritten) can't accumulate into an
               // un-cleared, un-pushed scratch after the take ends.
               if stems_recording && v.rec_track > 0 && frame < REVERB_SCRATCH {
                 let idx = (v.rec_track - 1) as usize;
                 if idx < MAX_STEMS {
-                  stem_l[idx][frame] += ls * v.gain * v.pan_left * dry_scale;
-                  stem_r[idx][frame] += rs * v.gain * v.pan_right * dry_scale;
+                  let stem_scale = if stems_pre_send { 1.0 } else { dry_scale };
+                  stem_l[idx][frame] += ls * v.gain * v.pan_left * stem_scale;
+                  stem_r[idx][frame] += rs * v.gain * v.pan_right * stem_scale;
                 }
               }
               // Mangler bus input is post-gain + post-pan so the wet bus
@@ -10234,8 +10247,9 @@ fn build_stream(
             if stems_recording && m.rec_track > 0 {
               let idx = (m.rec_track - 1) as usize;
               if idx < MAX_STEMS {
-                stem_l[idx][frame] += l * dry_scale;
-                stem_r[idx][frame] += r * dry_scale;
+                let stem_scale = if stems_pre_send { 1.0 } else { dry_scale };
+                stem_l[idx][frame] += l * stem_scale;
+                stem_r[idx][frame] += r * stem_scale;
               }
             }
             if m.fx_send > 0.0 {
