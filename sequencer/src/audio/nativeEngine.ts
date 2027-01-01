@@ -1276,6 +1276,12 @@ export async function freezeVoiceParams(): Promise<void> {
   await invoke<void>('audio_freeze_voice_params');
 }
 
+// Another song's effect settings are about to be sent: the reverb and delay now
+// ringing keep theirs and ring out on their own (fx_handover.rs).
+export async function fxHandover(): Promise<void> {
+  await invoke<void>('audio_fx_handover');
+}
+
 // --- reported channel count (for UI routing pickers) ---
 //
 // NativeAudioPanel updates this whenever it opens/closes the device or

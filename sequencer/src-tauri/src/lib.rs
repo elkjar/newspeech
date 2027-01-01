@@ -2,6 +2,7 @@
 // crate and reuse the engine + commands. See docs/broadcast-set.md.
 pub mod audio;
 mod delay;
+mod fx_handover;
 pub mod midi;
 pub mod projectfs;
 pub mod render;
@@ -443,6 +444,7 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_loop_peaks,
       audio::audio_fade_textures,
       audio::audio_freeze_voice_params,
+      audio::audio_fx_handover,
       audio::audio_set_lfos,
       render::render_song,
       toggle_stream_window,

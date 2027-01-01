@@ -1,6 +1,7 @@
 // Extracted verbatim from App.tsx (Phase 0 of the broadcast runner,
 // docs/broadcast-set.md). No behavior change: each install* function is the
 // body of the former useEffect and returns the same cleanup.
+import { sendSongPatches } from '../audio/songPatches';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useSequencerStore, type SequencerState } from '../state/store';
 import { scheduler } from '../audio/scheduler';
@@ -371,6 +372,12 @@ export function installMidiThru(): () => void {
     offOutputs();
     offStore();
   };
+}
+
+// A song opened before its port was there (a set double-clicked in Finder, an
+// interface switched on later) gets its patches when the port appears.
+export function installSongPatches(): () => void {
+  return onMIDIOutputsChanged(() => sendSongPatches(useSequencerStore.getState(), false));
 }
 
 // Live chord re-voicing for the voicing macro (Increment 2). Native only —

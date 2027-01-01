@@ -117,6 +117,7 @@ fn run_command(cmd: &str, args: &Value) -> Result<(), String> {
     "audio_set_lfos" => call!(audio_set_lfos, "lfos"),
     "audio_fade_textures" => call!(audio_fade_textures, "fadeSecs"),
     "audio_freeze_voice_params" => call!(audio_freeze_voice_params),
+    "audio_fx_handover" => call!(audio_fx_handover),
     "audio_flush_pending" => call!(audio_flush_pending, "minFrame"),
     // A new engine command has to be added here, or an export would quietly
     // leave it out.

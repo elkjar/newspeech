@@ -28,8 +28,7 @@ use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
 use serde::{Deserialize, Serialize};
 
-use crate::delay::DelayBus;
-use crate::reverb::ReverbBus;
+use crate::fx_handover::{DelayParams, FxPair};
 
 // --- output level meter ---
 //
@@ -1055,6 +1054,9 @@ impl DelayState {
     f32::from_bits(self.lofi.load(Ordering::Relaxed))
   }
 }
+
+// Song changes announced so far; see fx_handover.rs.
+static FX_HANDOVERS: AtomicU32 = AtomicU32::new(0);
 
 static DELAY_STATE: OnceLock<DelayState> = OnceLock::new();
 
@@ -8168,8 +8170,8 @@ fn build_stream(
   // cpal block size (256–2048); chunked processing kicks in if the
   // device ever calls back with a larger buffer.
   const REVERB_SCRATCH: usize = 8192;
-  let mut reverb_bus = ReverbBus::new(sample_rate);
-  let mut delay_bus = DelayBus::new(sample_rate);
+  let mut fx_pair = FxPair::new(sample_rate, REVERB_SCRATCH);
+  let mut fx_handovers_seen = FX_HANDOVERS.load(Ordering::Acquire);
   // Mangler FX bus (fed by fx_send: tape → glitch → drive). Reverb left this
   // bus — it's now a parallel aux fed by its own per-instrument send buffer.
   let mut fxbus_l: Vec<f32> = vec![0.0; REVERB_SCRATCH];
@@ -8736,8 +8738,7 @@ fn build_stream(
               pending_triggers.clear();
               // Kill the FX tails too — StopAll only stops sources; a self-
               // oscillating reverb/delay keeps ringing without these clears.
-              reverb_bus.clear();
-              delay_bus.clear();
+              fx_pair.clear();
               // And flush the master chain's running state — a runaway that
               // reached inf/NaN upstream latches in the master biquads and
               // detector envelopes, leaving the output dead even after the
@@ -10412,14 +10413,22 @@ fn build_stream(
         let size = f32::from_bits(r.size.load(Ordering::Relaxed));
         let diffusion = f32::from_bits(r.diffusion.load(Ordering::Relaxed));
         let damping = f32::from_bits(r.damping.load(Ordering::Relaxed));
-        reverb_bus.set_size(size);
-        reverb_bus.set_diffusion(diffusion);
-        reverb_bus.set_damping(damping);
-        // 100% wet at unity return — reverb is a pure send/return now, no wet/dry
-        // and no return-level control. Per-instrument reverb_send is the only
-        // amount control. (ReverbState.wet_gain is no longer read here; the
-        // master "mix" knob was removed.)
-        reverb_bus.set_mix(1.0);
+        let delay = DelayParams {
+          seconds: delay_state().delay_seconds(),
+          feedback: delay_state().feedback(),
+          pingpong: delay_state().pingpong(),
+          lofi: delay_state().lofi(),
+        };
+        // Read after the settings above: the front end announces a song change
+        // before it sends that song's settings, so a block that has the new
+        // settings has the announcement too.
+        std::sync::atomic::fence(Ordering::Acquire);
+        let handovers = FX_HANDOVERS.load(Ordering::Acquire);
+        if handovers != fx_handovers_seen {
+          fx_handovers_seen = handovers;
+          fx_pair.hand_over();
+        }
+        fx_pair.set_reverb(size, diffusion, damping);
 
         // Tape stage (first in the mangler bus, ahead of drive). Always
         // captures the bus input even at mix=0 so the ring stays warm.
@@ -10518,21 +10527,12 @@ fn build_stream(
         // so tails ring out after the sending voices stop; the reverb DSP is
         // cheap on silence once a tail has decayed.
         if rev_frames > 0 {
-          reverb_bus.process_block(
+          fx_pair.reverb_block(
             &rev_send_l[..rev_frames],
             &rev_send_r[..rev_frames],
             &mut reverb_out_l[..rev_frames],
             &mut reverb_out_r[..rev_frames],
           );
-          // The tank is recursive — one non-finite sample latches it dead
-          // until Panic (delay + master already self-heal; this was the
-          // last unguarded feedback path). Probe the block head and flush
-          // the bus on poison instead of folding it into the mix.
-          if !(reverb_out_l[0].is_finite() && reverb_out_r[0].is_finite()) {
-            reverb_bus.clear();
-            reverb_out_l[..rev_frames].fill(0.0);
-            reverb_out_r[..rev_frames].fill(0.0);
-          }
           for frame in 0..rev_frames {
             fxbus_l[frame] += reverb_out_l[frame];
             fxbus_r[frame] += reverb_out_r[frame];
@@ -10544,17 +10544,12 @@ fn build_stream(
         // (100% wet) and fold the wet output INTO the mangler bus at unity for
         // the single routing pass below. Time is the synced seconds JS pushed.
         if rev_frames > 0 {
-          let d = delay_state();
-          delay_bus.process_block(
+          fx_pair.delay_block(
             &delay_send_l[..rev_frames],
             &delay_send_r[..rev_frames],
             &mut delay_out_l[..rev_frames],
             &mut delay_out_r[..rev_frames],
-            rev_frames,
-            d.delay_seconds(),
-            d.feedback(),
-            d.pingpong(),
-            d.lofi(),
+            delay,
           );
           for frame in 0..rev_frames {
             fxbus_l[frame] += delay_out_l[frame];
@@ -12252,6 +12247,14 @@ pub fn audio_fade_textures(fade_secs: f32) -> Result<(), String> {
 #[tauri::command]
 pub fn audio_freeze_voice_params() -> Result<(), String> {
   engine().freeze_voice_params()
+}
+
+// A song change is coming: the next effect settings belong to another song, and
+// the reverb and delay now ringing keep the ones they have. See fx_handover.rs.
+#[tauri::command]
+pub fn audio_fx_handover() -> Result<(), String> {
+  FX_HANDOVERS.fetch_add(1, Ordering::Release);
+  Ok(())
 }
 
 // Loop/resample capture — copy [start_frame, end_frame) out of the

@@ -35,6 +35,10 @@ async function refreshTauriOutputs(): Promise<void> {
       next.some((o, i) => o.id !== outputs[i]?.id);
     if (changed) {
       outputs = next;
+      // A port that went away may come back with its synths on any patch.
+      for (const [key, p] of patches) {
+        if (!next.some((o) => o.id === p.deviceId)) patches.delete(key);
+      }
       for (const cb of listeners) cb();
     }
   } catch (err) {
@@ -242,6 +246,21 @@ export function updateSentSustain(value: number) {
   for (const p of [...pedalSent.values()]) sendMIDISustain(p.deviceId, p.channel, value);
 }
 
+// The last patch sent on each port and channel.
+const patches = new Map<string, { deviceId: string; patch: string }>();
+const channelKey = (deviceId: string, channel: number) => `${deviceId}\n${channel & 0x0f}`;
+const patchKey = (...p: (number | null)[]) => p.join();
+
+export function patchSent(
+  deviceId: string,
+  channel: number,
+  bankMSB: number | null,
+  bankLSB: number | null,
+  program: number | null
+): boolean {
+  return patches.get(channelKey(deviceId, channel))?.patch === patchKey(bankMSB, bankLSB, program);
+}
+
 export function sendPatchSelect(
   deviceId: string,
   channel: number,
@@ -250,6 +269,10 @@ export function sendPatchSelect(
   program: number | null
 ) {
   const ch = ((channel | 0) & 0x0f);
+  patches.set(channelKey(deviceId, ch), {
+    deviceId,
+    patch: patchKey(bankMSB, bankLSB, program),
+  });
   if (bankMSB !== null) {
     tauriSend(deviceId, [CONTROL_CHANGE | ch, CC_BANK_MSB, Math.max(0, Math.min(127, bankMSB | 0))]);
   }

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { songUnits, type SongUnits } from './songUnits';
 import type { Scale } from '../audio/scale';
 import { emitStreamEvent } from '../stream/streamEvents';
 import { euclidean } from '../audio/euclidean';
@@ -23,6 +24,7 @@ import {
   type TrackSource,
 } from '../instruments/library';
 import { sendPatchSelect, resolveDeviceId } from '../audio/midiOut';
+import { sendSongPatches } from '../audio/songPatches';
 import { voiceTrackDefaults } from '../audio/voices';
 import { bankEntropyTotal } from '../ghost/entropy';
 import { noteDensityUserInput } from '../ghost/ghost';
@@ -634,8 +636,10 @@ export interface Composition {
 // everything that changes between songs in a set: the full composition
 // (scenes + ordering + endsAfterLast), the bank palette behind those
 // scenes, the live tracks, macros, sceneGraph, and the song-level
-// globals (bpm / rootNote / scale / lfos). Master FX and nativeMix
-// stay global per [[project_scene_session]].
+// globals (bpm / rootNote / scale / lfos / effects and master). Effects are
+// shared by a song's scenes ([[project_scene_session]]) but not by the songs of
+// a set. Mix routing, the output limiter, the live master bypass and the MIDI
+// out stay with the rig.
 export interface Song {
   name?: string;
   tracks: Track[];
@@ -650,10 +654,20 @@ export interface Song {
   rootNote: number;
   scale: Scale;
   lfos: LFO[];
+  // The song's own effects, as its .seq saves them. Absent on songs from old
+  // embedded sets, which never stored any: those play through what is loaded.
+  fx?: SongFx;
   // Song-mode linear arrangement (2026-07-06). Optional so songs snapped
   // before the field existed still apply; absent = empty arrangement.
   arrangement?: Arrangement;
 }
+
+// Everything a .seq stores about effects. The loop and noise units keep their
+// knobs in audio modules, so those two travel as raw blocks.
+export type SongFx = Pick<
+  SequencerState,
+  'tape' | 'glitch' | 'reverb' | 'delay' | 'saturation' | 'master' | 'channelStrips'
+> & Partial<SongUnits>;
 
 export const PERFORMANCE_SLOT_COUNT = 8;
 
@@ -1133,6 +1147,9 @@ export interface SequencerState {
   // (bank swaps folding live state back) never false-positives. Song switches
   // and init clear docPath — the working state no longer IS that file.
   songTitle: string | null;
+  // Counts songs put in place from a set. The engine keeps the outgoing song's
+  // reverb and delay ringing when it moves (paramPush). Runtime only.
+  songSwaps: number;
   setSongTitle: (name: string | null) => void;
   docPath: string | null;
   docDirty: boolean;
@@ -1480,8 +1497,8 @@ export function writtenState(s: SequencerState): SequencerState {
   return s.written ? { ...s, ...s.written } : s;
 }
 
-// A new song arrived while performing: it is the written song from here on. The
-// FX a Song doesn't carry stay as they were written, not as they're being ridden.
+// A new song arrived while performing: it is the written song from here on. If it
+// carries no FX, they stay as they were written, not as they're being ridden.
 function recaptureWritten(s: SequencerState, keepFx: boolean): Partial<SequencerState> {
   if (!s.written) return {};
   const next = captureWritten(s);
@@ -1697,6 +1714,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   midiRecInputPort: readPersistedString(LS_MIDI_REC_INPUT),
   midiRecByChannel: readPersistedString(LS_MIDI_REC_BY_CHANNEL) === '1',
   songTitle: null,
+  songSwaps: 0,
   docPath: null,
   docDirty: false,
   instrumentGate: null,
@@ -2024,10 +2042,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       },
     }));
   },
-  fireAllProgramChanges: () => {
-    const { tracks, midiOutDeviceId } = useSequencerStore.getState();
-    for (const t of tracks) fireTrackProgramChange(t, midiOutDeviceId);
-  },
+  fireAllProgramChanges: () => sendSongPatches(useSequencerStore.getState(), true),
   setTrackMidi: (trackId, patch) => {
     let nextTrack: Track | null = null;
     set((state) => ({
@@ -3159,6 +3174,12 @@ export const useSequencerStore = create<SequencerState>((set) => ({
         rootNote: state.rootNote,
         scale: state.scale,
         lfos: state.lfos.map((l) => ({ ...l, destinations: l.destinations.map((d) => ({ ...d })) })),
+        fx: {
+          ...pickKeys(state, WRITTEN_FX_KEYS),
+          // Hold is a gesture, never part of the song (as in hydrateTape).
+          tape: { ...state.tape, hold: false },
+          ...songUnits.written(),
+        },
         arrangement: {
           ...state.arrangement,
           rows: state.arrangement.rows.map((r) => ({ ...r, mutes: [...r.mutes] })),
@@ -3370,7 +3391,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
     }
     const song = i >= 0 ? next.songs[i] : null;
     if (song) {
-      applySong(set, i, song, useSequencerStore.getState().globalStep);
+      applySong(set, i, song, useSequencerStore.getState().globalStep, true);
     }
   },
   // Insert-and-shift reorder for scenes — mirrors moveBank's semantics
@@ -3853,7 +3874,7 @@ export function composeLiveActiveScene(state: SequencerState): (Scene | null)[] 
 }
 
 // Atomic song swap. Replaces the entire piece: tracks, banks, scenes,
-// macros, sceneGraph, bpm, root, scale, LFOs. Master FX + nativeMix +
+// macros, sceneGraph, bpm, root, scale, LFOs, effects and master. nativeMix +
 // midiOutDeviceId stay global (rig-level identity). Used by the
 // performance layer's loadSong + commitPendingSong.
 function applySong(
@@ -3865,8 +3886,15 @@ function applySong(
   i: number,
   song: Song,
   atGlobalStep: number,
+  // Send every patch, even to a synth already sent it. While playing, only the
+  // ones that change: the last song may still be ringing there.
+  allPatches = !useSequencerStore.getState().playing,
 ): void {
-  set((state) => ({
+  // Units first: the swap below makes subscribers take the song's saved baseline.
+  const fx = song.fx;
+  if (fx) songUnits.open(fx);
+  set((state) => {
+    const next: Partial<SequencerState> = {
     // The working state becomes this performance slot's song — carry its
     // title, and unbind any .seq file the previous working state came from
     // (Cmd+S must not overwrite song A's file with song B's state).
@@ -3936,14 +3964,22 @@ function applySong(
         }
       : { ...DEFAULT_ARRANGEMENT, rows: [] },
     arrangementRange: null,
+    ...(fx ? pickKeys(fx as unknown as SequencerState, WRITTEN_FX_KEYS) : {}),
+    songSwaps: state.songSwaps + 1,
     performance: {
       ...state.performance,
       activeSong: i,
       pendingSong: null,
       tailOutBarsRemaining: 0,
     },
-  }));
-  set((s) => recaptureWritten(s, true));
+    };
+    // In the same step: while performing, a save (and that baseline) is the
+    // written song, which has to be this one already.
+    return { ...next, ...recaptureWritten({ ...state, ...next }, !fx) };
+  });
+  // The commit runs a scheduling horizon (~250 ms) ahead of the song's first
+  // note, so the synths have that long to load.
+  sendSongPatches(useSequencerStore.getState(), allPatches);
   clearOverlay();
   unfreezeLFOs();
   resetPadDrift();

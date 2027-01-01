@@ -29,6 +29,7 @@ import {
   setMasterInflator,
   setChannelStripsBulk,
   setMasterBypass,
+  fxHandover,
   type TrackFilterUpdate,
 } from '../audio/nativeEngine';
 import { sendMIDIControlChange, resolveDeviceId } from '../audio/midiOut';
@@ -130,8 +131,14 @@ export function installParamPush(): () => void {
   let lastStrips: Record<string, ChannelStrip> = {};
   const FLAT_STRIP = defaultChannelStrip();
   let lastMasterBypass: boolean | null = null;
+  let lastSongSwaps = useSequencerStore.getState().songSwaps;
   const tick = () => {
     const state = useSequencerStore.getState();
+    // Before any of the new song's settings go out.
+    if (state.songSwaps !== lastSongSwaps) {
+      lastSongSwaps = state.songSwaps;
+      void fxHandover();
+    }
 
     // Per-track DSP bases (filter + fx send). Phase 6: cutoff travels
     // as normalized 0..1 so the Rust LFO compute matches the web

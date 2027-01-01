@@ -45,6 +45,7 @@ import {
   applyNoiseSettings,
   type NoiseSettings,
 } from '../audio/noise';
+import { sendSongPatches } from '../audio/songPatches';
 import { songOpened, writtenUnits } from './workMode';
 import { resetChordContext } from '../audio/chordContext';
 import { resetPadDrift } from '../audio/padState';
@@ -510,10 +511,9 @@ export function parseSceneFromSeqscene(json: string): Scene | null {
 // song format are literally the same thing; the import path accepts
 // both. Distinct from `parseSceneFromSeqscene` — songs hold many
 // scenes, scenes hold none.
-// The file-level FX a .seq carries that are NOT part of a Song snapshot
-// (project-global in Sequence: one master chain / reverb / delay / tape /
-// glitch / saturation per file). BROADCAST applies these at every song
-// swap so a set folder sounds like each file does in Sequence.
+// The FX a .seq carries (one master chain / reverb / delay / tape / glitch /
+// saturation per file). In Sequence they arrive with the song (Song.fx);
+// BROADCAST applies these itself at every swap.
 export interface SeqGlobalFx {
   tape: TapeParams;
   glitch: GlitchParams;
@@ -621,6 +621,17 @@ export function parseSongFromSeq(json: string): Song | null {
         : 60,
     scale: data.scale ?? 'major',
     lfos: hydrateLFOs(data.lfos),
+    fx: {
+      tape: hydrateTape(data.tape),
+      glitch: hydrateGlitch(data.glitch),
+      reverb: hydrateReverb(data.reverb),
+      delay: hydrateDelay(data.delay),
+      saturation: hydrateSaturation(data.saturation),
+      master: hydrateMaster(data.master),
+      channelStrips: hydrateChannelStrips(data.channelStrips),
+      loop: data.loop,
+      noise: data.noise,
+    },
     arrangement: hydrateArrangement(data.arrangement),
   };
 }
@@ -708,6 +719,7 @@ export function songToSeqText(song: Song): string {
       endsAfterLast: s.endsAfterLast,
     },
     arrangement: s.arrangement ?? { ...DEFAULT_ARRANGEMENT },
+    ...s.fx,
   };
   return JSON.stringify(data, null, 2);
 }
@@ -824,7 +836,8 @@ function parsePerformanceFromSeqset(json: string): Performance | null {
       // with the .seq import path.
       const text = JSON.stringify(raw);
       const song = parseSongFromSeq(text);
-      songs[i] = song;
+      // These sets never stored effects, so the song has none of its own.
+      songs[i] = song && { ...song, fx: undefined };
     }
   }
   const activeSong =
@@ -1047,6 +1060,7 @@ export function importProject(json: string): boolean {
   applyLoopSettings(data.loop);
   applyNoiseSettings(data.noise);
   songOpened(before);
+  sendSongPatches(useSequencerStore.getState(), true);
   // Re-seed the chord context so followers (root-follow / chord-tone tracks)
   // have a sensible starting harmony before the chord master plays its first
   // step on the loaded project's scale.

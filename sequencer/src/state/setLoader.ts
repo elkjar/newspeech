@@ -87,9 +87,9 @@ export async function readSongFile(entry: SetEntry): Promise<Song | null> {
   return r ? r.song : null;
 }
 
-// Song + the file-level FX block (master / reverb / delay / tape / glitch /
-// saturation) — a Song snapshot doesn't carry those, so the set conductor
-// applies them itself at the swap.
+// Song + its FX block (master / reverb / delay / tape / glitch / saturation),
+// kept apart: BROADCAST's set conductor applies the block itself at the swap,
+// without the loop unit (see SeqGlobalFx).
 export async function readSeqEntry(entry: SetEntry): Promise<{ song: Song; fx: SeqGlobalFx | null } | null> {
   if (entry.kind === 'audio') return null;
   let text: string;
@@ -101,7 +101,7 @@ export async function readSeqEntry(entry: SetEntry): Promise<{ song: Song; fx: S
   }
   const song = parseSongFromSeq(text);
   if (!song) return null;
-  return { song: { ...song, name: entry.name || song.name }, fx: parseGlobalFxFromSeq(text) };
+  return { song: { ...song, name: entry.name || song.name, fx: undefined }, fx: parseGlobalFxFromSeq(text) };
 }
 
 // Every voice id a song can trigger: live tracks, every bank, every scene's

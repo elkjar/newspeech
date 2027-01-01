@@ -7,17 +7,18 @@ import {
   type SequencerState,
   type WorkMode,
 } from './store';
-import { applyLoopSettings, loopParamValues, type LoopSettings } from '../audio/loops';
-import { applyNoiseSettings, noiseSettingsValues, type NoiseSettings } from '../audio/noise';
+import {
+  applyLoopSettings,
+  applySongLoopSettings,
+  songLoopSettings,
+} from '../audio/loops';
+import { songUnits, type SongUnits } from './songUnits';
+import { applyNoiseSettings, noiseSettingsValues } from '../audio/noise';
 
-interface Units {
-  loop: LoopSettings;
-  noise: NoiseSettings;
-}
-let units: Units | null = null;
+let units: SongUnits | null = null;
 let ghostInPerform = false;
 
-const liveUnits = (): Units => ({ loop: { ...loopParamValues() }, noise: { ...noiseSettingsValues() } });
+const liveUnits = (): SongUnits => ({ loop: songLoopSettings(), noise: { ...noiseSettingsValues() } });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function setWorkMode(mode: WorkMode): void {
@@ -40,7 +41,7 @@ export function setWorkMode(mode: WorkMode): void {
 }
 
 // The unit settings a save should write.
-export function writtenUnits(): Units {
+export function writtenUnits(): SongUnits {
   return useSequencerStore.getState().written && units ? units : liveUnits();
 }
 
@@ -50,3 +51,12 @@ export function songOpened(before: SequencerState): void {
   adoptOpenedSong(before);
   if (useSequencerStore.getState().written) units = liveUnits();
 }
+
+// A song of a set went live: its units go with it, and while performing they are
+// the ones a save writes.
+songUnits.written = writtenUnits;
+songUnits.open = (u) => {
+  applySongLoopSettings(u.loop);
+  if (!same(u.noise, liveUnits().noise)) applyNoiseSettings(u.noise);
+  if (useSequencerStore.getState().written) units = liveUnits();
+};

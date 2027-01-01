@@ -305,6 +305,7 @@ export function stopLoop() {
   state.bars = null;
   notify();
   void loopStopNative();
+  if (waiting) applyLoopSettings(waiting);
 }
 
 export function setLoopGain(gain: number) {
@@ -320,11 +321,30 @@ export function loopParamValues(): LoopSettings {
   return settings;
 }
 
+// A set moved to another song. A held loop is often what carries one song into
+// the next, so it isn't retuned under the player: the song's settings wait until
+// the loop is stopped, and a save meanwhile writes the waiting ones.
+let waiting: LoopSettings | null = null;
+
+export function applySongLoopSettings(raw: unknown): void {
+  const held = state.bars !== null ? loopParamValues() : null;
+  applyLoopSettings(raw);
+  if (!held) return;
+  const song = loopParamValues();
+  applyLoopSettings(held);
+  waiting = song;
+}
+
+export function songLoopSettings(): LoopSettings {
+  return waiting ?? loopParamValues();
+}
+
 // Restore persisted unit settings (.seq load). Every field falls back to
 // its default when missing or invalid, so an older file (no `loop` block)
 // RESETS the unit instead of leaking the previous document's mangle. The
 // capture itself never restores — the unit loads empty.
 export function applyLoopSettings(raw: unknown): void {
+  waiting = null;
   const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<LoopSettings>;
   const D = DEFAULT_LOOP_SETTINGS;
   const num = (v: unknown, lo: number, hi: number, fb: number) =>
