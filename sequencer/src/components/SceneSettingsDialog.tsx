@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {
   useSequencerStore,
@@ -14,48 +13,53 @@ import {
   parseSceneFromSeqscene,
 } from '../state/persist';
 import { sampleShape } from '../ghost/shape';
+import {
+  FullScreenDialog,
+  DialogColumns,
+  DialogSection,
+  DialogNote,
+  actionClass,
+} from './FullScreenDialog';
 
-// Centered modal scene config — owns all per-scene ghost behavior knobs
+// Full-screen scene config — owns all per-scene ghost behavior knobs
 // that don't belong on the always-visible top bar. The top bar (GhostDebug)
 // stays read-only; this dialog is where you author scene-level intent.
 //
 // Sections:
-//   - import / export (.seqscene save/load)
+//   left:
 //   - shape (entropy curve type: sustain / build / arc / wave / decay)
+//   - per-bank dwell overrides (lock specific banks to specific bar counts)
+//   right:
 //   - scene length (phaseLength in bars — drives shape phase + auto-advance)
 //   - bank order mode (entropy: shape curve picks; sequence: slot order walk)
-//   - per-bank dwell overrides (lock specific banks to specific bar counts)
+//   - import / export (.seqscene save/load)
 
 type SceneSettingsDialogProps = {
   open: boolean;
   onClose: () => void;
 };
 
-// Small inline curve preview used by the shape dropdown options.
-function ShapePreviewSVG({
-  shape,
-  size = 36,
-}: {
-  shape: SceneShape;
-  size?: number;
-}) {
-  const W = size;
-  const H = 12;
-  const samples = sampleShape(shape, 0, 1, 24);
+const SHAPE_NOTE: Record<SceneShape, string> = {
+  sustain: 'no curve: banks chosen by zig-zag from current entropy',
+  build: 'low to high entropy, holds at the peak',
+  arc: 'low to high to low, once per scene',
+  wave: 'up and down, repeats every scene length',
+  decay: 'high to low entropy, holds at the floor',
+};
+
+// Curve drawn to fill its tile.
+function ShapeCurve({ shape }: { shape: SceneShape }) {
+  const samples = sampleShape(shape, 0, 1, 48);
   const points = samples
-    .map((v, i) => {
-      const x = (i / (samples.length - 1)) * (W - 2) + 1;
-      const y = H - 1 - v * (H - 2);
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
+    .map((v, i) => `${((i / (samples.length - 1)) * 100).toFixed(2)},${(38 - v * 36).toFixed(2)}`)
     .join(' ');
   return (
-    <svg width={W} height={H} className="opacity-70 shrink-0">
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="w-full flex-1 min-h-0">
       <polyline
         points={points}
         fill="none"
-        stroke="white"
-        strokeWidth={1}
+        stroke="currentColor"
+        strokeWidth={1.5}
         vectorEffect="non-scaling-stroke"
       />
     </svg>
@@ -93,17 +97,8 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
       : undefined;
 
   useEffect(() => {
-    if (!open) return;
-    setIoMessage(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+    if (open) setIoMessage(null);
+  }, [open]);
 
   // Save current state as .seqscene. Uses active scene name (if any) for
   // the default filename, falls back to a timestamped slug otherwise.
@@ -206,248 +201,195 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
     bank: banks[i],
   }));
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-[520px] max-h-[80vh] overflow-auto p-6 bg-[#0a0a0a] border border-white/15 text-white/90 text-xs uppercase tracking-widest"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="text-white text-sm mb-5">scene settings</div>
+  const modeClass = (on: boolean) =>
+    [
+      'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
+      on
+        ? 'border-white text-white bg-white/10'
+        : 'border-white/15 text-white/55 hover:text-white hover:border-white',
+    ].join(' ');
+  const dwellTotal = banks.reduce((acc, b) => acc + (b?.dwellBars ?? 0), 0);
 
-        {/* IMPORT / EXPORT */}
-        <div className="mb-5">
-          <div className="text-white/55 mb-2 text-[10px]">import / export</div>
-          <div className="flex items-center flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void handleSaveScene()}
-              title="export the current state as a .seqscene file"
-              className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/80 hover:border-white hover:text-white transition-colors"
-            >
-              save scene (.seqscene)
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleImportScene()}
-              disabled={!hasEmptySlot}
-              title={
-                hasEmptySlot
-                  ? 'import a scene file into the next empty scene slot'
-                  : 'all scene slots full — clear one first'
-              }
-              className={[
-                'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
-                hasEmptySlot
-                  ? 'border-white/15 text-white/80 hover:border-white hover:text-white'
-                  : 'border-white/5 text-white/25 cursor-not-allowed',
-              ].join(' ')}
-            >
-              import scene
-            </button>
-          </div>
-          {ioMessage && (
-            <div
-              className={[
-                'mt-2 text-[10px] normal-case tracking-normal',
-                ioMessage.kind === 'ok' ? 'text-white/55' : 'text-red-400/90',
-              ].join(' ')}
-            >
-              {ioMessage.text}
+  return (
+    <FullScreenDialog title="scene settings" onClose={onClose}>
+      <DialogColumns
+        main={
+          <div className="h-full overflow-y-auto flex flex-col gap-8">
+            <div className="flex-1 min-h-[150px] max-h-[300px] flex flex-col">
+              <div className="text-white/55 mb-2 text-[11px]">shape</div>
+              <div className="flex-1 min-h-0 grid grid-cols-5 gap-2">
+                {SCENE_SHAPES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSceneGraphShape(s)}
+                    title={SHAPE_NOTE[s]}
+                    aria-pressed={sceneGraph.shape === s}
+                    className={[
+                      'min-h-0 p-4 border flex flex-col gap-3 text-left transition-colors',
+                      sceneGraph.shape === s
+                        ? 'border-white bg-white/10 text-white'
+                        : 'border-white/15 text-white/55 hover:border-white hover:text-white',
+                    ].join(' ')}
+                  >
+                    <ShapeCurve shape={s} />
+                    <span className="shrink-0 text-[11px] uppercase tracking-widest">{s}</span>
+                  </button>
+                ))}
+              </div>
+              <DialogNote>{SHAPE_NOTE[sceneGraph.shape]}</DialogNote>
             </div>
-          )}
-        </div>
 
-        {/* SHAPE */}
-        <div className="mb-5">
-          <div className="text-white/55 mb-2 text-[10px]">shape</div>
-          <div className="flex items-center gap-3">
-            <select
-              value={sceneGraph.shape}
-              onChange={(e) => setSceneGraphShape(e.target.value as SceneShape)}
-              className="select-chevron bg-transparent border border-white/15 pl-2 text-[11px] uppercase tracking-widest text-white focus:outline-none focus:border-white h-[28px]"
-            >
-              {SCENE_SHAPES.map((s) => (
-                <option key={s} value={s} className="bg-[#050505]">
-                  {s}
-                </option>
-              ))}
-            </select>
-            <ShapePreviewSVG shape={sceneGraph.shape} size={48} />
-            <span className="text-white/40 text-[10px] normal-case tracking-normal">
-              {sceneGraph.shape === 'sustain'
-                ? 'no curve — banks chosen by zig-zag from current entropy'
-                : sceneGraph.shape === 'build'
-                  ? 'low → high entropy, holds at peak'
-                  : sceneGraph.shape === 'arc'
-                    ? 'low → high → low (one full arc per scene)'
-                    : sceneGraph.shape === 'wave'
-                      ? 'sinusoidal oscillation, repeats every phaseLength'
-                      : 'high → low entropy, holds at floor'}
-            </span>
+            <div className="flex-1 min-h-[230px] max-h-[420px] flex flex-col">
+              <div className="text-white/55 mb-2 text-[11px]">bars per bank</div>
+              <div className="flex-1 min-h-0 grid grid-cols-8 grid-rows-2 gap-2">
+                {slots.map(({ slot, bank }) => {
+                  const filled = !!bank;
+                  return (
+                    <label
+                      key={slot}
+                      className={[
+                        'min-h-0 min-w-0 p-3 border flex flex-col justify-between transition-colors',
+                        filled
+                          ? 'border-white/25 focus-within:border-white'
+                          : 'border-white/10 text-white/25',
+                      ].join(' ')}
+                    >
+                      <span className="text-[11px] tabular-nums opacity-55">
+                        {(slot + 1).toString().padStart(2, '0')}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={1024}
+                        placeholder={filled ? 'auto' : '—'}
+                        disabled={!filled}
+                        value={bank?.dwellBars ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setBankDwell(slot, null);
+                            return;
+                          }
+                          const n = Number(raw);
+                          if (Number.isFinite(n)) setBankDwell(slot, n);
+                        }}
+                        className={[
+                          'w-full min-w-0 bg-transparent border-none p-0 text-[18px] tracking-widest tabular-nums focus:outline-none focus:ring-0',
+                          filled
+                            ? 'text-white placeholder:text-white/40'
+                            : 'text-white/25 placeholder:text-white/25 cursor-not-allowed',
+                        ].join(' ')}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <DialogNote>
+                auto = scene length divided by the number of filled banks, ±15%. a
+                number holds that bank for exactly that many bars when ghost picks it.
+              </DialogNote>
+            </div>
           </div>
-        </div>
-
-        {/* SCENE LENGTH */}
-        <div className="mb-5">
-          <div className="text-white/55 mb-2 text-[10px]">scene length</div>
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              min={1}
-              max={1024}
-              value={sceneGraph.phaseLength}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) setSceneGraphPhaseLength(n);
-              }}
-              className="w-20 bg-transparent border border-white/15 px-2 text-[11px] uppercase tracking-widest text-white tabular-nums focus:outline-none focus:border-white h-[28px]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const total = banks.reduce(
-                  (acc, b) => acc + (b?.dwellBars ?? 0),
-                  0,
-                );
-                if (total >= 1) setSceneGraphPhaseLength(total);
-              }}
-              title="set scene length = sum of per-bank dwell overrides"
-              className="px-2 text-[10px] uppercase tracking-widest border border-white/15 text-white/70 hover:text-white hover:border-white transition-colors h-[28px]"
-            >
-              calc
-            </button>
-            <span className="text-white/55 text-[10px] normal-case tracking-normal">
-              bars — drives shape phase + scene auto-advance trigger
-            </span>
-          </div>
-        </div>
-
-        {/* BANK ORDER MODE */}
-        <div className="mb-5">
-          <div className="text-white/55 mb-2 text-[10px]">bank order</div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSceneGraphBankOrderMode('entropy')}
-              className={[
-                'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
-                sceneGraph.bankOrderMode === 'entropy'
-                  ? 'border-white text-white bg-white/10'
-                  : 'border-white/15 text-white/55 hover:text-white hover:border-white',
-              ].join(' ')}
-            >
-              entropy
-            </button>
-            <button
-              type="button"
-              onClick={() => setSceneGraphBankOrderMode('sequence')}
-              className={[
-                'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
-                sceneGraph.bankOrderMode === 'sequence'
-                  ? 'border-white text-white bg-white/10'
-                  : 'border-white/15 text-white/55 hover:text-white hover:border-white',
-              ].join(' ')}
-            >
-              sequence
-            </button>
-            <span className="text-white/40 text-[10px] normal-case tracking-normal ml-2">
-              {sceneGraph.bankOrderMode === 'sequence'
-                ? 'walk banks in slot order, wrap at end'
-                : 'pick via shape curve + entropy delta + slot bias'}
-            </span>
-          </div>
-        </div>
-
-        {/* PER-BANK DWELL OVERRIDES */}
-        <div>
-          <div className="text-white/55 mb-2 text-[10px]">
-            per-bank dwell overrides
-          </div>
-          <div
-            className="grid grid-cols-2 gap-x-6 gap-y-1"
-            style={{ gridAutoFlow: 'column', gridTemplateRows: 'repeat(8, auto)' }}
-          >
-            {slots.map(({ slot, bank }) => {
-              const filled = !!bank;
-              return (
-                <div
-                  key={slot}
-                  className="flex items-center gap-2 text-[10px] uppercase tracking-widest"
+        }
+        side={
+          <>
+            <DialogSection label="scene length">
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  max={1024}
+                  value={sceneGraph.phaseLength}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n)) setSceneGraphPhaseLength(n);
+                  }}
+                  className="w-20 bg-transparent border border-white/15 px-2 text-[13px] tracking-widest text-white tabular-nums focus:outline-none focus:border-white h-[36px]"
+                />
+                <span className="text-[11px]">bars</span>
+                <button
+                  type="button"
+                  onClick={() => setSceneGraphPhaseLength(dwellTotal)}
+                  disabled={dwellTotal < 1}
+                  title="set the scene length to the sum of the bank bars typed in"
+                  className={`ml-auto ${actionClass(dwellTotal >= 1)}`}
                 >
-                  <span
-                    className={[
-                      'w-6 tabular-nums',
-                      filled ? 'text-white/70' : 'text-white/25',
-                    ].join(' ')}
-                  >
-                    {(slot + 1).toString().padStart(2, '0')}
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1024}
-                    placeholder={filled ? 'auto' : '—'}
-                    disabled={!filled}
-                    value={bank?.dwellBars ?? ''}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw === '') {
-                        setBankDwell(slot, null);
-                        return;
-                      }
-                      const n = Number(raw);
-                      if (Number.isFinite(n)) setBankDwell(slot, n);
-                    }}
-                    className={[
-                      'w-16 bg-transparent border px-2 text-[10px] uppercase tracking-widest tabular-nums focus:outline-none h-[22px]',
-                      filled
-                        ? 'border-white/15 text-white focus:border-white'
-                        : 'border-white/5 text-white/25 cursor-not-allowed',
-                    ].join(' ')}
-                  />
-                  <span
-                    className={[
-                      'text-[10px] normal-case tracking-normal',
-                      filled ? 'text-white/40' : 'text-white/15',
-                    ].join(' ')}
-                  >
-                    bars
-                  </span>
+                  sum banks
+                </button>
+              </div>
+              <DialogNote>
+                how long the shape takes, and when the next scene starts.
+              </DialogNote>
+            </DialogSection>
+
+            <DialogSection label="bank order">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSceneGraphBankOrderMode('entropy')}
+                  className={modeClass(sceneGraph.bankOrderMode === 'entropy')}
+                >
+                  entropy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSceneGraphBankOrderMode('sequence')}
+                  className={modeClass(sceneGraph.bankOrderMode === 'sequence')}
+                >
+                  sequence
+                </button>
+              </div>
+              <DialogNote>
+                {sceneGraph.bankOrderMode === 'sequence'
+                  ? 'banks play in slot order and wrap at the end.'
+                  : 'banks are picked by the shape curve, entropy and slot.'}
+              </DialogNote>
+            </DialogSection>
+
+            <DialogSection label="scene file">
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveScene()}
+                  title="export the current state as a .seqscene file"
+                  className={actionClass()}
+                >
+                  save scene
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleImportScene()}
+                  disabled={!hasEmptySlot}
+                  title={
+                    hasEmptySlot
+                      ? 'import a scene file into the next empty scene slot'
+                      : 'all scene slots full — clear one first'
+                  }
+                  className={actionClass(hasEmptySlot)}
+                >
+                  import scene
+                </button>
+              </div>
+              {ioMessage && (
+                <div
+                  className={`mt-3 text-[11px] normal-case tracking-normal ${ioMessage.kind === 'ok' ? 'text-white/55' : 'text-white'}`}
+                >
+                  {ioMessage.text}
                 </div>
-              );
-            })}
-          </div>
-          <div className="text-white/30 text-[10px] normal-case tracking-normal mt-3 leading-relaxed">
-            blank = automatic (scene length ÷ filled bank count, ±15% jitter).
-            number = pin this bank to exactly that many bars when ghost picks it.
-            empty slots are disabled until you author them.
-          </div>
-        </div>
+              )}
+            </DialogSection>
 
-        <div className="flex items-center justify-end mt-6">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white text-white hover:bg-white/10 transition-colors"
-          >
-            close
-          </button>
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".seqscene,.seq,.seqcomp,.json,application/json"
-          className="hidden"
-          onChange={handleFileChange}
-        />
-      </div>
-    </div>,
-    document.body,
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".seqscene,.seq,.seqcomp,.json,application/json"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+          </>
+        }
+      />
+    </FullScreenDialog>
   );
 }

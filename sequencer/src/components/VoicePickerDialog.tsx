@@ -1,7 +1,6 @@
-// VoicePickerDialog — modal voice/instrument picker for a track row.
-// Replaces the per-row <select> as the voice library scales past what fits
-// in a native dropdown. Grouped list + search field; click highlights,
-// "assign" commits.
+// VoicePickerDialog — full-screen voice/instrument picker for a track row.
+// Full screen, every group in view: a column per category for melodic tracks,
+// kits flowing down and across for drum tracks. A click assigns.
 //
 // Source kinds it produces (forwarded to setTrackSource via onPick):
 //   - { kind: 'empty' }       — clear the row
@@ -10,8 +9,7 @@
 // Plus a `+ new instrument` row per role that opens NewInstrumentDialog
 // via the onNewInstrument callback (parent owns that dialog lifecycle).
 
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TrackSection } from '../state/store';
 import type { Instrument, InstrumentRole, TrackSource } from '../instruments/library';
 import { INSTRUMENTS } from '../instruments/library';
@@ -19,37 +17,23 @@ import { useUserInstrumentsStore } from '../instruments/userInstrumentsStore';
 import { useRegistryKits } from '../instruments/useRegistryKits';
 import { useRegistryVoices } from '../instruments/useRegistryVoices';
 import type { VoiceDef } from '../audio/voices';
-import type { RegisteredKit } from '../instruments/manifestRegistry';
+import { namespacePrefix, type RegisteredKit } from '../instruments/manifestRegistry';
+import { FullScreenDialog, actionClass } from './FullScreenDialog';
 
 interface PickerItem {
   key: string;                  // unique within the dialog
-  kind: 'voice' | 'instrument' | 'new-instrument' | 'empty';
+  kind: 'voice' | 'instrument' | 'new-instrument';
   id: string;                   // voice id, instrument id, or '<role>' for new-instrument
   label: string;
   // Source pack hint shown as secondary text on the row (e.g. "user/cassette-pack").
   hint?: string;
-  // For voice items inside drum-kit groups: the kit's full path. Used to
-  // remember the last-used drum kit so the next open auto-expands the same
-  // group (kit-stickiness across consecutive drum-track edits).
-  kitPath?: string;
 }
 
 interface PickerGroup {
   key: string;
   label: string;
   items: PickerItem[];
-  // Drum-kit groups default-collapse — at 5–10 kits with 7–9 voices each the
-  // flat list would be a wall. Header click toggles. Search expands everything
-  // implicitly (matching items always render regardless of collapsed state).
-  collapsedByDefault?: boolean;
 }
-
-// Session-scoped memory of the last drum kit the user picked from. Survives
-// dialog open/close but not app restart (which is fine — the per-track
-// source assignments themselves persist via the store). Used to override
-// the default-collapsed state of one drum-kit group at picker-open time so
-// consecutive drum-track edits land back in the same kit without hunting.
-let lastDrumKitPath: string | null = null;
 
 function kitDisplayName(kit: RegisteredKit): string {
   // Strip "user/" or "drums/"/"instruments/"/"pads/" prefix for display.
@@ -66,6 +50,18 @@ function kitParentFolder(kit: RegisteredKit): string {
     : kit.kitPath;
   const slash = trimmed.indexOf('/');
   return slash >= 0 ? trimmed.slice(0, slash) : trimmed;
+}
+
+// Kits without authored labels show their voice id, "user-<type>-<kit>-<voice>".
+// The group heading or column already says the rest, so drum kits show just the
+// voice, and melodic ones the kit, plus the voice when it's named differently.
+function pickerLabel(kit: RegisteredKit, voiceId: string, label: string): string {
+  const prefix = `${namespacePrefix(kit.kitPath)}-`;
+  if (label !== voiceId || !voiceId.startsWith(prefix)) return label;
+  const voice = voiceId.slice(prefix.length);
+  if (kit.category === 'drum') return voice;
+  const name = kitDisplayName(kit);
+  return namespacePrefix(name) === voice ? name : `${name} ${voice}`;
 }
 
 // The four melodic-section categories shown in the picker, in display
@@ -127,13 +123,6 @@ function buildGroups(
   ];
 
   const groups: PickerGroup[] = [];
-  // Always lead with "none / clear" so it's a single-click to empty a row.
-  groups.push({
-    key: 'none',
-    label: 'none',
-    items: [{ key: 'empty', kind: 'empty', id: '', label: '— empty —' }],
-  });
-
   if (isDrum) {
     // Drum section: one group per kit. The "kit first, then voice" workflow
     // lives entirely inside this section.
@@ -145,14 +134,13 @@ function buildGroups(
       const items: PickerItem[] = [];
       for (const [voiceId, vm] of Object.entries(kit.manifest.voices)) {
         const def = voiceById.get(voiceId);
-        const label = def?.label ?? vm.label ?? voiceId;
+        const label = pickerLabel(kit, voiceId, def?.label ?? vm.label ?? voiceId);
         items.push({
           key: `voice:${voiceId}`,
           kind: 'voice',
           id: voiceId,
           label,
           hint: 'sample',
-          kitPath: kit.kitPath,
         });
       }
       items.sort((a, b) => a.label.localeCompare(b.label));
@@ -161,7 +149,6 @@ function buildGroups(
         key: `drum-kit-${kit.kitPath}`,
         label: kitDisplayName(kit),
         items,
-        collapsedByDefault: true,
       });
     }
     // MIDI drum instruments combined into one group with `midi` tag.
@@ -185,7 +172,6 @@ function buildGroups(
       key: 'midi-drum',
       label: 'midi instruments',
       items: drumInstrItems,
-      collapsedByDefault: true,
     });
     return groups;
   }
@@ -207,7 +193,7 @@ function buildGroups(
       const cats = voiceCategoriesForKit(kit, voiceId);
       if (cats === 'drum') continue;
       const def = voiceById.get(voiceId);
-      const label = def?.label ?? vm.label ?? voiceId;
+      const label = pickerLabel(kit, voiceId, def?.label ?? vm.label ?? voiceId);
       for (const cat of cats) {
         byCategory[cat].push({
           // Include cat in the key so a voice appearing in multiple
@@ -269,7 +255,6 @@ function matchesSearch(item: PickerItem, group: PickerGroup, q: string): boolean
 }
 
 function isSourceItem(source: TrackSource, item: PickerItem): boolean {
-  if (item.kind === 'empty') return source.kind === 'empty';
   if (item.kind === 'voice') return source.kind === 'voice' && source.id === item.id;
   if (item.kind === 'instrument') return source.kind === 'instrument' && source.id === item.id;
   return false;
@@ -300,75 +285,27 @@ export function VoicePickerDialog({
   );
 
   const [search, setSearch] = useState('');
-  // Collapsed-group state, keyed by group.key. Drum-kit groups (and user
-  // drum kits) default-collapse via group.collapsedByDefault. Header click
-  // toggles. Search bypasses collapse — any group with a matching item
-  // expands implicitly while the search is active.
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const currentRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (open) {
-      setSearch('');
-      // Reset collapsed state per open so default-collapsed groups start
-      // closed each time the picker is reopened — EXCEPT for the
-      // last-used drum kit, which we re-expand to keep kit-stickiness
-      // across consecutive drum-track edits. lastDrumKitPath is module-
-      // level (session-scoped); see top of file.
-      const initial: Record<string, boolean> = {};
-      for (const g of groups) {
-        if (g.collapsedByDefault) initial[g.key] = true;
-      }
-      if (section === 'drum' && lastDrumKitPath) {
-        for (const g of groups) {
-          if (g.items.some((it) => it.kitPath === lastDrumKitPath)) {
-            initial[g.key] = false;
-            break;
-          }
-        }
-      }
-      setCollapsed(initial);
-    }
-  }, [open, groups, section]);
-
+  // Each open starts unfiltered with the assigned source in view.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onCancel]);
+    setSearch('');
+    currentRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
 
   if (!open) return null;
 
   const q = search.trim().toLowerCase();
-  const searchActive = q.length > 0;
-
-  const toggleGroup = (key: string) => {
-    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
   // Click immediately commits — no separate assign step. Single-click model
-  // matches user intent ("pick this voice now"); cancel paths remain via Esc,
-  // backdrop click, or the close button.
+  // matches user intent ("pick this voice now"); cancel paths remain via Esc
+  // or the close button.
   const handleItemClick = (item: PickerItem) => {
     if (item.kind === 'new-instrument') {
       onNewInstrument(item.id as InstrumentRole);
       return;
     }
-    if (item.kind === 'empty') {
-      onPick({ kind: 'empty' });
-      return;
-    }
     if (item.kind === 'voice') {
-      // Remember the kit on drum picks so the next drum-row open re-expands
-      // the same group.
-      if (section === 'drum' && item.kitPath) {
-        lastDrumKitPath = item.kitPath;
-      }
       onPick({ kind: 'voice', id: item.id });
       return;
     }
@@ -378,107 +315,99 @@ export function VoicePickerDialog({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
-      onClick={onCancel}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-[640px] max-h-[80vh] flex flex-col p-6 bg-[#0a0a0a] border border-white/15 text-white/90 text-xs"
-        onClick={(e) => e.stopPropagation()}
+  const visibleGroups = groups
+    .map((g) => ({ ...g, items: g.items.filter((it) => matchesSearch(it, g, q)) }))
+    .filter((g) => g.items.length > 0);
+
+  const renderItem = (item: PickerItem) => {
+    const isCurrent = isSourceItem(source, item);
+    return (
+      <button
+        key={item.key}
+        ref={isCurrent ? currentRef : undefined}
+        type="button"
+        onClick={() => handleItemClick(item)}
+        title={item.label}
+        className={[
+          'flex items-center justify-between w-full px-2 py-1 text-[12px] text-left transition-colors',
+          isCurrent
+            ? 'bg-white text-ink'
+            : item.kind === 'new-instrument'
+              ? 'text-white/50 hover:text-white hover:bg-white/[0.06]'
+              : 'text-white/85 hover:text-white hover:bg-white/[0.06]',
+        ].join(' ')}
       >
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-white text-sm normal-case tracking-normal">
-            {section === 'drum' ? 'pick drum source' : 'choose instrument'}
+        <span className="truncate">{item.label}</span>
+        {item.hint && (
+          <span
+            className={`shrink-0 ml-3 text-[10px] ${isCurrent ? 'text-ink/60' : 'text-white/35'}`}
+          >
+            {item.hint}
           </span>
+        )}
+      </button>
+    );
+  };
+  const groupHead = (group: PickerGroup) => (
+    <div className="flex items-center gap-2 px-2 pb-2 text-[11px] uppercase tracking-widest text-white/55">
+      <span className="truncate">{group.label}</span>
+      <span className="text-white/25 tabular-nums">
+        {group.items.filter((it) => it.kind !== 'new-instrument').length}
+      </span>
+    </div>
+  );
+
+  return (
+    <FullScreenDialog
+      title={section === 'drum' ? 'pick drum source' : 'choose instrument'}
+      onClose={onCancel}
+      header={
+        <div className="flex items-center gap-3">
+          <input
+            autoFocus
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="search…"
+            className="w-full max-w-[420px] bg-transparent border border-white/15 px-3 h-[36px] text-[13px] normal-case tracking-normal text-white placeholder:text-white/30 focus:outline-none focus:border-white"
+          />
           <button
             type="button"
-            onClick={onCancel}
-            className="text-white/40 hover:text-white text-base leading-none"
-            aria-label="close"
-            title="close"
+            onClick={() => onPick({ kind: 'empty' })}
+            disabled={source.kind === 'empty'}
+            title="leave this track without a sound"
+            className={`shrink-0 ${actionClass(source.kind !== 'empty')}`}
           >
-            ×
+            clear track
           </button>
         </div>
-
-        <input
-          autoFocus
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="search…"
-          className="mb-3 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
-        />
-
-        <div className="flex-1 overflow-y-auto -mx-2 pl-2 pr-4 normal-case tracking-normal">
-          {groups.map((group) => {
-            const visible = group.items.filter((it) => matchesSearch(it, group, q));
-            if (visible.length === 0) return null;
-            // Collapsed state: honor toggle unless a search is active (search
-            // implicitly expands every group with matches so users see hits).
-            const isCollapsed = !searchActive && collapsed[group.key] === true;
-            return (
-              <div key={group.key} className="mb-2">
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(group.key)}
-                  className="flex items-center gap-2 w-full text-left text-[10px] uppercase tracking-widest text-white/40 hover:text-white/80 transition-colors py-1"
-                >
-                  <span className="inline-block w-3 text-white/50">
-                    {isCollapsed ? '▸' : '▾'}
-                  </span>
-                  <span>{group.label}</span>
-                  <span className="text-white/25 tabular-nums">{visible.length}</span>
-                </button>
-                {!isCollapsed && (
-                  <div className="flex flex-col">
-                    {visible.map((item) => {
-                      const isCurrent = isSourceItem(source, item);
-                      const isNew = item.kind === 'new-instrument';
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          onClick={() => handleItemClick(item)}
-                          className={[
-                            'flex items-center justify-between px-2 py-1 text-[12px] text-left transition-colors',
-                            isCurrent
-                              ? 'bg-white text-ink'
-                              : isNew
-                                ? 'text-white/50 hover:text-white hover:bg-white/[0.06]'
-                                : 'text-white/85 hover:text-white hover:bg-white/[0.06]',
-                          ].join(' ')}
-                        >
-                          <span className="truncate">{item.label}</span>
-                          {item.hint && (
-                            <span
-                              className={[
-                                'shrink-0 ml-3 text-[10px] tabular-nums',
-                                isCurrent ? 'text-ink/60' : 'text-white/35',
-                              ].join(' ')}
-                            >
-                              {item.hint}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {groups.every(
-            (g) => g.items.filter((it) => matchesSearch(it, g, q)).length === 0,
-          ) && (
-            <div className="text-white/40 text-[12px] py-6 text-center">no matches</div>
-          )}
+      }
+    >
+      {visibleGroups.length === 0 ? (
+        <div className="px-8 py-6 text-white/55 text-[12px] normal-case tracking-normal">
+          no matches
         </div>
-      </div>
-    </div>,
-    document.body,
+      ) : section === 'drum' ? (
+        <div className="h-full overflow-y-auto px-6 py-6 normal-case tracking-normal">
+          <div className="columns-[220px] gap-x-8">
+            {visibleGroups.map((group) => (
+              <div key={group.key} className="break-inside-avoid pb-8">
+                {groupHead(group)}
+                {group.items.map(renderItem)}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="h-full grid grid-flow-col auto-cols-fr divide-x divide-white/15 normal-case tracking-normal">
+          {visibleGroups.map((group) => (
+            <div key={group.key} className="min-h-0 min-w-0 flex flex-col px-6 pt-6">
+              {groupHead(group)}
+              <div className="flex-1 min-h-0 overflow-y-auto pb-6">{group.items.map(renderItem)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </FullScreenDialog>
   );
 }

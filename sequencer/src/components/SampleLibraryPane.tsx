@@ -176,7 +176,7 @@ export function SampleLibraryPane() {
             open user folder
           </button>
         )}
-        <span className="ml-auto text-white/55 text-[11px] normal-case tracking-normal">
+        <span className="ml-3 text-white/55 text-[11px] normal-case tracking-normal">
           {searchActive
             ? `${visibleKits} / ${totalKits}`
             : `${totalKits} ${totalKits === 1 ? 'kit' : 'kits'}`}
@@ -193,11 +193,11 @@ export function SampleLibraryPane() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="search…"
-          className="mb-3 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
+          className="w-full max-w-[420px] mb-5 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
         />
       )}
 
-      <div className="normal-case tracking-normal">
+      <div className="normal-case tracking-normal columns-[400px] gap-x-12">
         {totalKits === 0 && (
           <div className="text-white/40 text-[12px] py-6 text-center">
             no sample kits loaded — drop folders into the user samples dir and rescan
@@ -209,11 +209,11 @@ export function SampleLibraryPane() {
         {filteredGroups.map((group) => {
           const isCollapsed = !searchActive && collapsed[group.key];
           return (
-            <div key={group.key} className="mb-2">
+            <div key={group.key} className="mb-5">
               <button
                 type="button"
                 onClick={() => toggleGroup(group.key)}
-                className="flex items-center gap-2 w-full text-left text-[10px] uppercase tracking-widest text-white/40 hover:text-white/80 transition-colors py-1"
+                className="flex items-center gap-2 w-full text-left text-[11px] uppercase tracking-widest text-white/55 hover:text-white transition-colors py-1"
               >
                 <span className="inline-block w-3 text-white/50">
                   {isCollapsed ? '▸' : '▾'}
@@ -258,7 +258,7 @@ function KitRow({
   onTrash: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-white/[0.04] hover:bg-white/[0.02] -mx-2 px-2 transition-colors">
+    <div className="break-inside-avoid flex items-center justify-between py-1.5 border-b border-white/[0.04] hover:bg-white/[0.02] -mx-2 px-2 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
         <span className="text-white truncate">{kitDisplayName(kit)}</span>
         <span className="text-white/30 text-[11px] tabular-nums shrink-0">

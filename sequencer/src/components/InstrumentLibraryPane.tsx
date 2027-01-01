@@ -168,7 +168,7 @@ export function InstrumentLibraryPane() {
         >
           import
         </button>
-        <span className="ml-auto text-white/55 text-[11px] normal-case tracking-normal">
+        <span className="ml-3 text-white/55 text-[11px] normal-case tracking-normal">
           {searchActive
             ? `${totalVisible} / ${total}`
             : `${total} ${total === 1 ? 'instrument' : 'instruments'}`}
@@ -191,11 +191,11 @@ export function InstrumentLibraryPane() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="search…"
-          className="mb-3 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
+          className="w-full max-w-[420px] mb-5 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
         />
       )}
 
-      <div className="normal-case tracking-normal">
+      <div className="normal-case tracking-normal columns-[400px] gap-x-12">
         {!hasAny && (
           <div className="text-white/40 text-[12px] py-6 text-center">
             no saved instruments yet — click "+ new" or import a file
@@ -211,11 +211,11 @@ export function InstrumentLibraryPane() {
           // without an extra click.
           const isCollapsed = !searchActive && collapsed[role];
           return (
-            <div key={role} className="mb-2">
+            <div key={role} className="mb-5">
               <button
                 type="button"
                 onClick={() => toggleRole(role)}
-                className="flex items-center gap-2 w-full text-left text-[10px] uppercase tracking-widest text-white/40 hover:text-white/80 transition-colors py-1"
+                className="flex items-center gap-2 w-full text-left text-[11px] uppercase tracking-widest text-white/55 hover:text-white transition-colors py-1"
               >
                 <span className="inline-block w-3 text-white/50">
                   {isCollapsed ? '▸' : '▾'}
@@ -267,16 +267,16 @@ function Row({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-white/[0.04] hover:bg-white/[0.02] -mx-2 px-2 transition-colors">
+    <div className="break-inside-avoid flex items-center justify-between py-1.5 border-b border-white/[0.04] hover:bg-white/[0.02] -mx-2 px-2 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
-        <span className="text-white truncate">{inst.label}</span>
-        <span className="text-white/30 text-[11px] tabular-nums">
+        <span className="shrink-0 max-w-[65%] text-white truncate">{inst.label}</span>
+        <span className="min-w-0 truncate text-white/40 text-[11px] tabular-nums">
           ch {inst.channel + 1}
           {inst.program !== null ? ` · pc ${inst.program}` : ''}
           {inst.portName ? ` · ${inst.portName}` : ''}
         </span>
       </div>
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1 shrink-0 ml-3">
         <RowBtn onClick={onEdit} title="edit">
           edit
         </RowBtn>

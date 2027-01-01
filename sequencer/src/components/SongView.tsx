@@ -1,5 +1,4 @@
 import { createContext, useContext, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   useSequencerStore,
   COMPOSITION_SLOT_COUNT,
@@ -9,6 +8,15 @@ import {
 } from '../state/store';
 import { sourceLabel } from '../instruments/library';
 import { exportSong } from '../export/exportSong';
+import {
+  FullScreenDialog,
+  DialogColumns,
+  DialogSection,
+  DialogNote,
+  DialogKeys,
+  actionClass,
+  toggleClass,
+} from './FullScreenDialog';
 
 // Song mode — an authored linear arrangement that overrides the autonomous
 // scene/bank advancement. Each row addresses a fully-qualified pattern as
@@ -70,19 +78,26 @@ function useSongCue(): SongCue | null {
   };
 }
 
-// Header readout: the sounding pattern, bar position, the pattern coming next,
+// Readout above the rows: the sounding pattern, bar position, the pattern coming next,
 // and four dots that fill one per beat through the last bar.
 function CueReadout() {
   const cue = useSongCue();
   const rows = useSequencerStore((s) => s.arrangement.rows);
-  if (!cue) return null;
+  const active = useSequencerStore((s) => s.arrangement.active);
+  if (!cue) {
+    return (
+      <div className="text-[11px] normal-case tracking-normal text-white/55 truncate">
+        {active ? 'stopped' : 'song mode is off: rows are not followed'}
+      </div>
+    );
+  }
   const name = (i: number) => {
     const r = rows[i];
     return r ? `${sceneLetter(r.scene)}${r.bank + 1}` : '';
   };
   const last = cue.count !== null;
   return (
-    <div className="flex items-center gap-3 text-sm tracking-widest text-white">
+    <div className="flex items-center gap-6 text-xl leading-none tracking-widest text-white">
       <span>{name(cue.row)}</span>
       <span className={last ? 'text-white' : 'text-white/60'}>
         bar {cue.bar}/{cue.bars}
@@ -95,7 +110,7 @@ function CueReadout() {
           <span
             key={n}
             className={[
-              'w-3 h-3 border',
+              'w-4 h-4 border',
               last && cue.count! <= n ? 'bg-white border-white' : 'border-white/30',
             ].join(' ')}
           />
@@ -228,7 +243,7 @@ function MuteGrid({
           empty ? 'bg-white/5' : muted ? 'bg-white/30' : 'bg-white',
           // Drop target: this track's box on the row under the pointer.
           drag && drag.trackId === t.id && drag.over === rowIdx && drag.fromRow !== rowIdx
-            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0a0a0a]'
+            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#050505]'
             : '',
           drag && drag.trackId === t.id && drag.fromRow === rowIdx ? 'opacity-50' : '',
         ].join(' ')}
@@ -236,12 +251,63 @@ function MuteGrid({
     );
   };
   return (
-    <div className="flex-1 flex items-center gap-[2px]">
+    <div className="flex-1 min-w-0 flex items-center gap-[2px]">
       {drums.map((t) => cell(t))}
       {drums.length > 0 && melodic.length > 0 && (
         <span className="w-px h-7 bg-white/20 mx-3" />
       )}
       {melodic.map((t) => cell(t))}
+    </div>
+  );
+}
+
+// Left part of a row (number, grip, scene, bank, bars), at a fixed width so the
+// track names above the boxes line up with them.
+const ROW_HEAD = 'shrink-0 w-[266px] flex items-center gap-2';
+const ROW_TAIL = 'shrink-0 w-6 flex justify-end';
+
+// Two-line name for a track column. Sample voices are "user-<type>-<kit>-<voice>",
+// so the kit over the voice; a MIDI instrument is its own label.
+function columnName(t: Track): [string, string] {
+  const label = sourceLabel(t.source);
+  if (t.source.kind !== 'voice') return ['', label];
+  const parts = label.replace(/^user-[^-]+-/, '').split('-');
+  const voice = parts.pop() ?? label;
+  const kit = parts.join('-');
+  return [kit === voice ? '' : kit, voice];
+}
+
+function TrackNames() {
+  const tracks = useSequencerStore((s) => s.tracks);
+  const drums = tracks.filter((t) => t.section === 'drum');
+  const melodic = tracks.filter((t) => t.section === 'melodic');
+  const name = (t: Track) => {
+    const [kit, voice] = columnName(t);
+    return (
+      <span
+        key={t.id}
+        title={sourceLabel(t.source)}
+        className="flex-1 min-w-0 text-[10px] leading-[14px] normal-case tracking-normal"
+      >
+        <span className="block truncate text-white/40">{kit || '\u00a0'}</span>
+        <span className="block truncate text-white/80">{voice}</span>
+      </span>
+    );
+  };
+  return (
+    <div className="shrink-0 flex items-end gap-2 pb-2 border-b border-white/15">
+      <div className={`${ROW_HEAD} text-[10px] text-white/55`}>
+        <span className="w-[58px]" />
+        <span className="w-[44px]">scene</span>
+        <span className="w-[48px]">bank</span>
+        <span className="ml-[31px]">bars</span>
+      </div>
+      <div className="flex-1 min-w-0 flex items-center gap-[2px]">
+        {drums.map(name)}
+        {drums.length > 0 && melodic.length > 0 && <span className="w-px mx-3" />}
+        {melodic.map(name)}
+      </div>
+      <div className={ROW_TAIL} />
     </div>
   );
 }
@@ -330,6 +396,7 @@ function Row({
             : undefined,
       }}
     >
+      <div className={ROW_HEAD}>
       <button
         type="button"
         onClick={onNumber}
@@ -399,7 +466,7 @@ function Row({
       <label className="flex items-center gap-1 text-[10px] text-white/40 uppercase tracking-widest">
         {/* Fixed width so the playing row's "5 /" doesn't shift the grid. */}
         <span className={['w-8 text-right', barPos ? 'text-white' : ''].join(' ')}>
-          {barPos ? `${barPos.split('/')[0]} /` : 'bars'}
+          {barPos ? `${barPos.split('/')[0]} /` : ''}
         </span>
         <input
           type="number"
@@ -409,8 +476,9 @@ function Row({
           className="w-12 bg-transparent border border-white/15 px-1 text-[11px] text-white focus:outline-none focus:border-white h-[24px]"
         />
       </label>
+      </div>
       <MuteGrid rowIdx={idx} scene={row.scene} bank={row.bank} mutes={row.mutes} />
-      <div className="ml-auto flex items-center gap-1">
+      <div className={ROW_TAIL}>
         <button
           type="button"
           onClick={() => removeRow(idx)}
@@ -468,98 +536,132 @@ function SongDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-[860px] max-h-[85vh] flex flex-col p-6 bg-[#0a0a0a] border border-white/15 text-white/90 text-xs uppercase tracking-widest"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-4 mb-4">
-          <span className="text-sm tracking-[0.3em]">song</span>
-          <button
-            type="button"
-            onClick={() => setActive(!active)}
-            title="engage song mode — the arrangement drives advancement"
-            className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white"
-          >
-            {active ? '● engaged' : '○ engaged'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLoop(!loop)}
-            title="loop back to the first row after the last"
-            className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white"
-          >
-            {loop ? '● loop' : '○ loop'}
-          </button>
-          {range && (
-            <button
-              type="button"
-              onClick={() => setRange(null)}
-              title="clear — play the whole song from row 1"
-              className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white"
-            >
-              {range.end === null
-                ? `● from ${range.start + 1}`
-                : range.end === range.start
-                  ? `● loop ${range.start + 1}`
-                  : `● loop ${range.start + 1}–${range.end + 1}`}
-            </button>
-          )}
-          <div className="flex-1 flex justify-center">
-            <CueReadout />
-          </div>
-          <button
-            type="button"
-            onClick={() => void runExport()}
-            disabled={playing || exporting || rows.length === 0}
-            title={
-              playing
-                ? 'stop the transport to export'
-                : 'write the whole song as a mix, a stem per track and midi, without playing it. each export is a new performance; ghost plays if it is on'
-            }
-            className="px-2 h-[24px] text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors disabled:opacity-30 disabled:hover:text-white/60 disabled:hover:border-white/15"
-          >
-            {exporting ? `exporting ${exportPct}%` : 'export'}
-          </button>
-          <button
-            type="button"
-            onClick={() => addRow()}
-            className="px-2 h-[24px] text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors"
-          >
-            + row
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="close"
-            className="px-2 h-[24px] text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="overflow-auto" data-song-rows={rows.length > 0 ? '' : undefined}>
-          {rows.length === 0 ? (
-            <p className="text-[11px] text-white/40 py-6 text-center normal-case tracking-normal">
-              No rows yet. Add a row to start building a song — each row is a
-              scene + bank (e.g. B3) held for some bars, with per-track mutes.
-            </p>
-          ) : (
-            <CellDragCtx.Provider value={{ drag: cellDrag, setDrag: setCellDrag }}>
-              {rows.map((row, i) => (
-                <Row key={i} idx={i} row={row} count={rows.length} drag={drag} setDrag={setDrag} />
-              ))}
-            </CellDragCtx.Provider>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body,
+  const rangeLabel = !range
+    ? null
+    : range.end === null
+      ? `from ${range.start + 1}`
+      : range.end === range.start
+        ? `loop ${range.start + 1}`
+        : `loop ${range.start + 1}–${range.end + 1}`;
+  const canExport = !playing && !exporting && rows.length > 0;
+
+  return (
+    <FullScreenDialog title="song" onClose={onClose}>
+      <DialogColumns
+        main={
+          <>
+            <div className="shrink-0 flex items-center justify-between gap-6 mb-4 h-[28px]">
+              <CueReadout />
+              <button type="button" onClick={() => addRow()} className={`shrink-0 ${actionClass()}`}>
+                + row
+              </button>
+            </div>
+            {rows.length === 0 ? (
+              <p className="text-[12px] text-white/55 py-6 normal-case tracking-normal">
+                no rows yet. each row is a scene and bank (B3) held for some bars,
+                with its own track mutes.
+              </p>
+            ) : (
+              // One scroller for names and rows, so a scrollbar can't push the
+              // columns out of line. The names stay put at the top.
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="sticky top-0 z-10 bg-[#050505]">
+                  <TrackNames />
+                </div>
+                <div data-song-rows="">
+                  <CellDragCtx.Provider value={{ drag: cellDrag, setDrag: setCellDrag }}>
+                    {rows.map((row, i) => (
+                      <Row key={i} idx={i} row={row} count={rows.length} drag={drag} setDrag={setDrag} />
+                    ))}
+                  </CellDragCtx.Provider>
+                </div>
+              </div>
+            )}
+          </>
+        }
+        side={
+          <>
+            <DialogSection label="playback">
+              <div className="flex flex-col items-start gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActive(!active)}
+                  title="engage song mode — the arrangement drives advancement"
+                  className={toggleClass(active)}
+                >
+                  {active ? '●' : '○'} song mode
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoop(!loop)}
+                  title="loop back to the first row after the last"
+                  className={toggleClass(loop)}
+                >
+                  {loop ? '●' : '○'} loop the song
+                </button>
+                {rangeLabel && (
+                  <button
+                    type="button"
+                    onClick={() => setRange(null)}
+                    title="clear — play the whole song from row 1"
+                    className={toggleClass(true)}
+                  >
+                    ● {rangeLabel}
+                  </button>
+                )}
+              </div>
+            </DialogSection>
+
+            <DialogSection label="export">
+              <button
+                type="button"
+                onClick={() => void runExport()}
+                disabled={!canExport}
+                title={playing ? 'stop the transport to export' : 'export the whole song'}
+                className={actionClass(canExport)}
+              >
+                {exporting ? `exporting ${exportPct}%` : 'export song'}
+              </button>
+              <DialogNote>
+                writes a mix, a stem per track and midi without playing the song.
+                each export is a new performance; ghost plays if it is on.
+              </DialogNote>
+            </DialogSection>
+
+            <DialogSection label="rows">
+              <DialogKeys
+                keys={[
+                  ['number', 'start play here'],
+                  ['shift-number', 'loop to this row'],
+                  ['≡', 'drag to move the row'],
+                ]}
+              />
+            </DialogSection>
+
+            <DialogSection label="track boxes">
+              <div className="flex flex-col gap-1.5 text-[11px] normal-case tracking-normal text-white/55 mb-4">
+                {[
+                  ['bg-white', 'plays'],
+                  ['bg-white/30', 'muted'],
+                  ['bg-white/5', 'empty'],
+                ].map(([fill, label]) => (
+                  <span key={label} className="flex items-center gap-3">
+                    <span className={`w-6 h-3 ${fill}`} />
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <DialogKeys
+                keys={[
+                  ['click', 'mute or unmute'],
+                  ['drag', 'copy the pattern to another row’s bank'],
+                ]}
+              />
+            </DialogSection>
+          </>
+        }
+      />
+    </FullScreenDialog>
   );
 }
 

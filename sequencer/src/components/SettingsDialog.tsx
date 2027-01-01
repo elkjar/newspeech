@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import {
   getConfiguredRecordingsDir,
@@ -21,6 +20,7 @@ import { MidiBar } from './MidiBar';
 import { InstrumentLibraryPane } from './InstrumentLibraryPane';
 import { SampleLibraryPane } from './SampleLibraryPane';
 import { NativeAudioPanel } from './NativeAudioPanel';
+import { FullScreenDialog, actionClass, toggleClass } from './FullScreenDialog';
 import { runUpdateCheck } from '../updater';
 import { useSequencerStore } from '../state/store';
 import pkg from '../../package.json';
@@ -28,10 +28,16 @@ import pkg from '../../package.json';
 const NATIVE = isTauri();
 const APP_VERSION: string = pkg.version;
 
-// Tauri-only settings panel. Shell first — recordings directory now;
-// sample directory + default .seq dir get added later as those features
-// land. Visual chrome matches ConfirmDialog / NewInstrumentDialog
-// (portal-to-body, same backdrop + panel border).
+// App settings, full screen. Three columns on the main page (audio device; mix
+// routing, live and version; midi and folders), and a tab each for the midi
+// and sample instrument libraries.
+
+const TABS = [
+  ['main', 'settings'],
+  ['instruments', 'midi instruments'],
+  ['samples', 'sample instruments'],
+] as const;
+const COLUMN = 'min-h-0 min-w-0 overflow-y-auto px-8 py-6 flex flex-col gap-10';
 
 export function SettingsDialog({
   open,
@@ -102,18 +108,7 @@ export function SettingsDialog({
       void refreshUserSamplesDir();
       void refreshInstrumentsDir();
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (view !== 'main') setView('main');
-        else onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [open, onClose, view]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -244,67 +239,110 @@ export function SettingsDialog({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-[680px] max-h-[85vh] flex flex-col p-6 bg-[#0a0a0a] border border-white/15 text-white/90 text-xs uppercase tracking-widest"
-        onClick={(e) => e.stopPropagation()}
+  const live = (
+    <Section label="live">
+      <button
+        type="button"
+        aria-pressed={liveMasterOff}
+        onClick={() => setLiveMasterOff(!liveMasterOff)}
+        className={`self-start ${toggleClass(liveMasterOff)}`}
       >
-        <div className="flex items-center gap-2 mb-4">
-          {view !== 'main' && (
+        {liveMasterOff ? '●' : '○'} bypass master processing
+      </button>
+      <div className="text-white/55 text-[11px]">
+        turns the master section off for every song, for when bus processing runs
+        outboard after the rack. songs keep their own master settings.
+      </div>
+    </Section>
+  );
+  const version = (
+    <Section label="version">
+      <div className="flex items-center gap-3">
+        <span className="text-white tabular-nums">{APP_VERSION}</span>
+        {NATIVE && (
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={() => {
+              setCheckingUpdate(true);
+              setUpdateStatus('checking…');
+              void runUpdateCheck(true).then((status) => {
+                setUpdateStatus(status);
+                setCheckingUpdate(false);
+              });
+            }}
+            className={actionClass(!checkingUpdate)}
+          >
+            check for updates
+          </button>
+        )}
+      </div>
+      {updateStatus && <div className="text-white/55 text-[11px]">{updateStatus}</div>}
+    </Section>
+  );
+  const libraryPage = view !== 'main';
+
+  return (
+    <FullScreenDialog
+      title="settings"
+      onClose={onClose}
+      header={
+        <div className="flex items-center gap-2">
+          {TABS.map(([id, label]) => (
             <button
+              key={id}
               type="button"
-              onClick={() => setView('main')}
-              title="back to settings"
-              aria-label="back"
-              className="px-2 h-[24px] text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors inline-flex items-center justify-center"
+              onClick={() => setView(id)}
+              className={[
+                'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
+                view === id
+                  ? 'bg-white text-ink border-white'
+                  : 'border-white/15 text-white/60 hover:text-white hover:border-white',
+              ].join(' ')}
             >
-              ←
+              {id === 'main' ? 'app' : label}
             </button>
-          )}
-          <span className="text-white text-sm">
-            {view === 'main' ? 'settings' : view === 'instruments' ? 'midi instruments' : 'sample instruments'}
-          </span>
+          ))}
         </div>
+      }
+    >
+      {libraryPage ? (
+        <div className="h-full overflow-y-auto px-8 py-6">
+          {view === 'instruments' ? <InstrumentLibraryPane /> : <SampleLibraryPane />}
+        </div>
+      ) : (
+        <div
+          className={`h-full grid divide-x divide-white/15 normal-case tracking-normal text-[12px] ${NATIVE ? 'grid-cols-3' : 'grid-cols-2'}`}
+        >
+          {NATIVE && <NativeAudioPanel columnClass={COLUMN} routingExtra={<>{live}{version}</>} />}
+          {!NATIVE && <div className={COLUMN}>{live}{version}</div>}
 
-        {view === 'main' ? (
-          <div className="flex-1 overflow-y-auto -mx-2 pl-2 pr-4 flex flex-col normal-case tracking-normal text-[12px]">
-            {NATIVE && (
-              <Section label="audio">
-                <NativeAudioPanel />
-              </Section>
-            )}
+          <div className={COLUMN}>
+            <Section label="midi">
+              <MidiBar />
+            </Section>
 
             {NATIVE && (
-              <Section label="recordings">
+              <Section label="folders">
                 <SettingRow
-                  label="folder"
-                  description="where take .wav files land when you record"
+                  label="recordings"
+                  description="where recorded takes are saved"
                   value={recordingsDir ?? '…'}
                   actions={[
-                    { label: 'open in finder', onClick: revealRecordings, disabled: !recordingsDir },
+                    { label: 'open', onClick: revealRecordings, disabled: !recordingsDir },
                     { label: 'change…', onClick: changeRecordings },
                     ...(isCustomRecordingsDir
                       ? [{ label: 'reset', onClick: resetRecordings }]
                       : []),
                   ]}
                 />
-              </Section>
-            )}
-
-            {NATIVE && (
-              <Section label="user samples">
                 <SettingRow
-                  label="folder"
-                  description="drop sample packs /type/<name>/sample-<note>.wav"
+                  label="samples"
+                  description="sample packs: type/<name>/sample-<note>.wav"
                   value={userSamplesDir ?? '…'}
+                  status={rescanStatus}
                   actions={[
-                    { label: 'open in finder', onClick: revealUserSamples, disabled: !userSamplesDir },
+                    { label: 'open', onClick: revealUserSamples, disabled: !userSamplesDir },
                     { label: 'change…', onClick: changeUserSamples },
                     { label: scanning ? 'scanning…' : 'rescan', onClick: runRescan, disabled: scanning || !userSamplesDir },
                     ...(isCustomUserSamplesDir
@@ -312,128 +350,25 @@ export function SettingsDialog({
                       : []),
                   ]}
                 />
-                {rescanStatus && (
-                  <div className="text-white/50 text-[11px]">{rescanStatus}</div>
-                )}
-              </Section>
-            )}
-
-            {NATIVE && (
-              <Section label="midi instruments">
                 <SettingRow
-                  label="folder"
-                  description="one .midiinstrument per instrument — point both apps at the same folder to share them"
+                  label="midi instruments"
+                  description="one .midiinstrument file each. point two machines at the same folder to share them"
                   value={instrumentsDir ?? '…'}
+                  status={instrumentsStatus}
                   actions={[
-                    { label: 'open in finder', onClick: revealInstruments, disabled: !instrumentsDir },
+                    { label: 'open', onClick: revealInstruments, disabled: !instrumentsDir },
                     { label: 'change…', onClick: changeInstruments },
                     ...(isCustomInstrumentsDir
                       ? [{ label: 'reset', onClick: () => void switchInstrumentsDir(null) }]
                       : []),
                   ]}
                 />
-                {instrumentsStatus && (
-                  <div className="text-white/50 text-[11px]">{instrumentsStatus}</div>
-                )}
               </Section>
             )}
-
-            <Section label="live">
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-[10px] uppercase tracking-widest text-white/55">master processing disable</span>
-                  <button
-                    type="button"
-                    aria-pressed={liveMasterOff}
-                    onClick={() => setLiveMasterOff(!liveMasterOff)}
-                    className="px-2 py-0.5 text-[10px] uppercase tracking-widest text-white/60 hover:text-white transition-colors"
-                  >
-                    {liveMasterOff ? '● on' : '○ off'}
-                  </button>
-                </div>
-                <div className="text-white/40 text-[11px]">
-                  bypass the master section for every song — bus processing runs outboard after the rack. songs keep their own master settings.
-                </div>
-              </div>
-            </Section>
-
-            <Section label="midi">
-              <MidiBar />
-            </Section>
-
-            <Section label="instruments">
-              <button
-                type="button"
-                onClick={() => setView('instruments')}
-                className="flex items-center justify-between w-full px-3 py-2 border border-white/15 hover:border-white text-white/70 hover:text-white transition-colors text-[12px] normal-case tracking-normal"
-              >
-                <span>manage midi instruments</span>
-                <span className="text-white/40">→</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setView('samples')}
-                className="flex items-center justify-between w-full px-3 py-2 border border-white/15 hover:border-white text-white/70 hover:text-white transition-colors text-[12px] normal-case tracking-normal"
-              >
-                <span>manage sample instruments</span>
-                <span className="text-white/40">→</span>
-              </button>
-            </Section>
-
           </div>
-        ) : view === 'instruments' ? (
-          <div className="flex-1 overflow-y-auto -mx-2 pl-2 pr-4">
-            <InstrumentLibraryPane />
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto -mx-2 pl-2 pr-4">
-            <SampleLibraryPane />
-          </div>
-        )}
-
-        <div className="flex items-center justify-between mt-5">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="text-[10px] uppercase tracking-widest text-white/30 tabular-nums">
-              v{APP_VERSION}
-            </span>
-            {NATIVE && (
-              <button
-                type="button"
-                disabled={checkingUpdate}
-                onClick={() => {
-                  setCheckingUpdate(true);
-                  setUpdateStatus('checking…');
-                  void runUpdateCheck(true).then((status) => {
-                    setUpdateStatus(status);
-                    setCheckingUpdate(false);
-                  });
-                }}
-                className={
-                  checkingUpdate
-                    ? 'px-2 py-0.5 text-[10px] uppercase tracking-widest border border-white/10 text-white/20 cursor-not-allowed'
-                    : 'px-2 py-0.5 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
-                }
-              >
-                check for updates
-              </button>
-            )}
-            {updateStatus && (
-              <span className="text-[10px] tracking-widest text-white/40 truncate">
-                {updateStatus}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors"
-          >
-            close
-          </button>
         </div>
-      </div>
-    </div>,
-    document.body
+      )}
+    </FullScreenDialog>
   );
 }
 
@@ -445,8 +380,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 py-5 border-t border-white/10 first:border-t-0 first:pt-0">
-      <div className="text-[10px] uppercase tracking-widest text-white/40">{label}</div>
+    <div className="flex flex-col gap-3">
+      <div className="text-[11px] uppercase tracking-widest text-white/55">{label}</div>
       {children}
     </div>
   );
@@ -456,37 +391,34 @@ function SettingRow({
   label,
   description,
   value,
+  status,
   actions,
 }: {
   label: string;
   description: string;
   value: string;
+  status?: string | null;
   actions: { label: string; onClick: () => void; disabled?: boolean }[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[10px] uppercase tracking-widest text-white/55">{label}</span>
-        <div className="flex items-center gap-1">
-          {actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              onClick={a.onClick}
-              disabled={a.disabled}
-              className={
-                a.disabled
-                  ? 'px-2 py-0.5 text-[10px] uppercase tracking-widest border border-white/10 text-white/20 cursor-not-allowed'
-                  : 'px-2 py-0.5 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
-              }
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+    <div className="flex flex-col gap-1.5 p-4 border border-white/15">
+      <div className="text-[11px] uppercase tracking-widest text-white">{label}</div>
+      <div className="text-white/80 text-[11px] break-all">{value}</div>
+      <div className="text-white/55 text-[11px]">{description}</div>
+      <div className="flex flex-wrap items-center gap-2 mt-2">
+        {actions.map((a) => (
+          <button
+            key={a.label}
+            type="button"
+            onClick={a.onClick}
+            disabled={a.disabled}
+            className={actionClass(!a.disabled)}
+          >
+            {a.label}
+          </button>
+        ))}
       </div>
-      <div className="text-white/80 font-mono text-[11px] break-all">{value}</div>
-      <div className="text-white/40 text-[11px]">{description}</div>
+      {status && <div className="text-white text-[11px] mt-1">{status}</div>}
     </div>
   );
 }

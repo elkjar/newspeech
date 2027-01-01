@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import {
   useSequencerStore,
@@ -17,8 +16,17 @@ import {
 import { ensureWorkingSongSaved, switchToSong } from '../state/songFileSync';
 import { NOTE_NAMES } from '../audio/scale';
 import { loadSeqsetFile } from '../state/setLoader';
+import {
+  FullScreenDialog,
+  DialogColumns,
+  DialogSection,
+  DialogNote,
+  DialogKeys,
+  actionClass,
+  toggleClass,
+} from './FullScreenDialog';
 
-// Performance dialog — modal authoring + live-trigger surface for the
+// Performance dialog — full-screen authoring + live-trigger surface for the
 // outermost layer of the hierarchy (scene → composition/song →
 // performance). Songs are slotted here; clicking one during playback
 // queues a tail-out swap, while shift-click snaps the live state into
@@ -26,6 +34,9 @@ import { loadSeqsetFile } from '../state/setLoader';
 // A .seqset persists REFERENCES to those files, so songs resolve fresh
 // from disk on set load; legacy embedded sets still parse and extract
 // their songs to files on the next save.
+//
+// Layout: the songs on the left as one column in running order (the order
+// "walk the set" plays them), the set's own settings on the right.
 
 type PerformanceDialogProps = {
   open: boolean;
@@ -56,10 +67,11 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-function SongSlotCard({
+function SongSlotRow({
   i,
   song,
   path,
+  playing,
   isActive,
   isPending,
   isTailingOut,
@@ -79,6 +91,7 @@ function SongSlotCard({
   i: number;
   song: Song | null;
   path: string | null;
+  playing: boolean;
   isActive: boolean;
   isPending: boolean;
   isTailingOut: boolean;
@@ -113,7 +126,9 @@ function SongSlotCard({
   const stateLabel = isActive
     ? isTailingOut
       ? 'ending…'
-      : 'playing'
+      : playing
+        ? 'playing'
+        : 'current'
     : isPending
       ? 'queued'
       : filled
@@ -147,7 +162,7 @@ function SongSlotCard({
       }
       style={{ opacity: isDragging ? 0.3 : 1 }}
       className={[
-        'relative text-left p-3 border transition-colors h-[78px] flex flex-col justify-between cursor-pointer select-none',
+        'flex-1 min-h-[52px] max-h-[112px] px-5 border transition-colors flex items-center gap-6 cursor-pointer select-none',
         isDragOver
           ? 'border-white bg-white/15 text-white'
           : isActive
@@ -159,15 +174,12 @@ function SongSlotCard({
                 : 'border-white/10 text-white/40 hover:border-white/40 hover:text-white/80',
       ].join(' ')}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-widest tabular-nums opacity-55">
-          {(i + 1).toString().padStart(2, '0')}
-        </span>
-        <span className="text-[9px] uppercase tracking-widest opacity-55">
-          {stateLabel}
-        </span>
-      </div>
-      <div>
+      <span className="shrink-0 w-6 text-[11px] tabular-nums opacity-55">
+        {(i + 1).toString().padStart(2, '0')}
+      </span>
+      {/* Only as wide as the name: clicks beside it load the song, and WebKit
+          won't start a row drag from blank space in the input's own box. */}
+      <div className="min-w-0 mr-auto">
         <input
           type="text"
           value={song?.name ?? ''}
@@ -178,24 +190,28 @@ function SongSlotCard({
           onKeyDown={(e) => e.stopPropagation()}
           draggable={false}
           disabled={!filled}
+          style={{ width: `${Math.max(8, song?.name?.length ?? 0) * 1.2 + 1}ch` }}
           className={[
-            'w-full bg-transparent border-none p-0 text-[11px] uppercase tracking-widest truncate focus:outline-none focus:ring-0',
+            'block max-w-full bg-transparent border-none p-0 text-[15px] uppercase tracking-widest truncate focus:outline-none focus:ring-0',
             filled
               ? 'text-white/90 placeholder:text-white/40'
-              : 'text-white/40 placeholder:text-white/25 cursor-not-allowed',
+              : 'text-white/40 placeholder:text-white/25 pointer-events-none',
           ].join(' ')}
         />
-        {song && (
-          <div className="text-[9px] tracking-widest opacity-55 mt-0.5">
-            {songSummary(song)}
-          </div>
-        )}
-        {missing && (
-          <div className="text-[9px] tracking-widest opacity-40 mt-0.5 normal-case truncate">
-            {path?.split('/').pop()}
+        {path && (
+          <div className="text-[10px] normal-case tracking-normal opacity-40 truncate">
+            {path.split('/').pop()}
           </div>
         )}
       </div>
+      {song && (
+        <span className="shrink-0 text-[11px] tabular-nums opacity-55">
+          {songSummary(song)}
+        </span>
+      )}
+      <span className="shrink-0 w-20 text-right text-[10px] opacity-55">
+        {stateLabel}
+      </span>
     </div>
   );
 }
@@ -224,18 +240,6 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
   // on dragEnd / drop.
   const [dragSource, setDragSource] = useState<number | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
 
   // Reset import error when dialog opens/closes so a stale message doesn't
   // hang around the next time the user opens it.
@@ -386,204 +390,187 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
   const isTailingOut =
     performance.pendingSong !== null && performance.tailOutBarsRemaining > 0;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-[680px] max-h-[85vh] overflow-auto p-6 bg-[#0a0a0a] border border-white/15 text-white/90 text-xs uppercase tracking-widest"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-5">
-          <div className="text-white text-sm mb-3">performance</div>
-          <input
-            type="text"
-            value={performance.name ?? ''}
-            placeholder="untitled set"
-            onChange={(e) => setPerformanceName(e.target.value)}
-            className="w-full bg-transparent border border-white/15 px-2 text-[12px] tracking-widest text-white placeholder:text-white/30 focus:outline-none focus:border-white h-[28px] mb-2"
-          />
-          <div className="text-[10px] normal-case tracking-normal text-white/40">
-            songs make up a performance · click to load · shift-click to snap
-            current · cmd-click to clear · type in a slot to name it
-          </div>
-        </div>
+  const status = playing
+    ? isTailingOut
+      ? `ending current song, ${performance.tailOutBarsRemaining} bar${performance.tailOutBarsRemaining === 1 ? '' : 's'} until swap`
+      : performance.pendingSong !== null
+        ? `queued: song ${performance.pendingSong + 1}`
+        : 'playing: a click queues the song after the tail-out'
+    : 'stopped: a click loads the song now';
 
-        {/* SONG SLOTS */}
-        <div className="grid grid-cols-2 gap-2 mb-6">
-          {Array.from({ length: PERFORMANCE_SLOT_COUNT }, (_, i) => {
-            const filled = !!performance.songs[i];
-            return (
-              <SongSlotCard
-                key={i}
-                i={i}
-                song={performance.songs[i]}
-                path={performance.songPaths[i]}
+  return (
+    <FullScreenDialog title="performance" onClose={onClose}>
+      <DialogColumns
+        main={
+          <>
+          <div className="shrink-0 flex items-center justify-between gap-6 mb-4">
+            <div className="text-[11px] normal-case tracking-normal text-white/55 truncate">
+              {status}
+            </div>
+            <div className="shrink-0 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSnapIntoNextEmpty}
+                disabled={!hasEmptySlot}
+                title={
+                  hasEmptySlot
+                    ? 'snap the current piece into the next empty song slot'
+                    : 'all song slots full — clear one first'
+                }
+                className={actionClass(hasEmptySlot)}
+              >
+                snap current
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleImportSongClick()}
+                disabled={!hasEmptySlot}
+                title={
+                  hasEmptySlot
+                    ? 'import a .seq file into the next empty song slot'
+                    : 'all song slots full — clear one first'
+                }
+                className={actionClass(hasEmptySlot)}
+              >
+                import song
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+            {Array.from({ length: PERFORMANCE_SLOT_COUNT }, (_, i) => {
+              const filled = !!performance.songs[i];
+              return (
+                <SongSlotRow
+                  key={i}
+                  i={i}
+                  song={performance.songs[i]}
+                  path={performance.songPaths[i]}
+                  playing={playing}
                 isActive={performance.activeSong === i}
-                isPending={performance.pendingSong === i}
-                isTailingOut={performance.pendingSong === i && isTailingOut}
-                isDragging={dragSource === i}
-                isDragOver={dragOverSlot === i && dragSource !== null && dragSource !== i}
-                draggable={filled}
-                onClick={() => switchToSong(i)}
-                onShiftClick={() => void handleSnapIntoSlot(i)}
-                onCmdClick={() => clearSong(i)}
-                onRename={(name) => setSongName(i, name)}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', String(i));
-                  setDragSource(i);
-                }}
-                onDragEnd={() => {
-                  setDragSource(null);
-                  setDragOverSlot(null);
-                }}
-                onDragOver={(e) => {
-                  if (dragSource === null || dragSource === i) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dragOverSlot !== i) setDragOverSlot(i);
-                }}
-                onDragLeave={() => {
-                  if (dragOverSlot === i) setDragOverSlot(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragSource !== null && dragSource !== i) {
-                    moveSong(dragSource, i);
-                  }
-                  setDragSource(null);
-                  setDragOverSlot(null);
-                }}
-              />
-            );
-          })}
-        </div>
-
-        {/* TAIL-OUT */}
-        <div className="mb-6">
-          <div className="text-white/55 mb-2 text-[10px]">tail-out bars</div>
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              min={0}
-              max={32}
-              value={performance.tailOutBars}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) setPerformanceTailOutBars(n);
-              }}
-              className="w-20 bg-transparent border border-white/15 px-2 text-[11px] uppercase tracking-widest text-white tabular-nums focus:outline-none focus:border-white h-[28px]"
-            />
-            <span className="text-white/55 text-[10px] normal-case tracking-normal">
-              bars to let voices ring out before snapping to the queued song.
-              0 = atomic snap on next bar.
-            </span>
+                  isPending={performance.pendingSong === i}
+                  isTailingOut={performance.pendingSong === i && isTailingOut}
+                  isDragging={dragSource === i}
+                  isDragOver={dragOverSlot === i && dragSource !== null && dragSource !== i}
+                  draggable={filled}
+                  onClick={() => switchToSong(i)}
+                  onShiftClick={() => void handleSnapIntoSlot(i)}
+                  onCmdClick={() => clearSong(i)}
+                  onRename={(name) => setSongName(i, name)}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(i));
+                    setDragSource(i);
+                  }}
+                  onDragEnd={() => {
+                    setDragSource(null);
+                    setDragOverSlot(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (dragSource === null || dragSource === i) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverSlot !== i) setDragOverSlot(i);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverSlot === i) setDragOverSlot(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragSource !== null && dragSource !== i) {
+                      moveSong(dragSource, i);
+                    }
+                    setDragSource(null);
+                    setDragOverSlot(null);
+                  }}
+                />
+              );
+            })}
           </div>
-          <div className="flex items-center gap-3 mt-3">
+          </>
+        }
+        side={
+          <>
+          <DialogSection label="set">
+            <input
+              type="text"
+              value={performance.name ?? ''}
+              placeholder="untitled set"
+              onChange={(e) => setPerformanceName(e.target.value)}
+              className="w-full bg-transparent border border-white/15 px-3 text-[13px] tracking-widest text-white placeholder:text-white/30 focus:outline-none focus:border-white h-[36px] mb-3"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSavePerformanceAsSeqset()}
+                title="save the whole performance (all songs) as a .seqset file"
+                className={actionClass(true)}
+              >
+                save set
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLoadSeqsetClick()}
+                title="load a .seqset file — replaces the current performance"
+                className={actionClass(true)}
+              >
+                load set
+              </button>
+            </div>
+            {importError && (
+              <div className="text-[11px] normal-case tracking-normal text-white mt-3">
+                {importError}
+              </div>
+            )}
+          </DialogSection>
+
+          <DialogSection label="between songs">
+            <label className="flex items-center gap-3 text-[11px]">
+              <input
+                type="number"
+                min={0}
+                max={32}
+                value={performance.tailOutBars}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n)) setPerformanceTailOutBars(n);
+                }}
+                className="w-16 bg-transparent border border-white/15 px-2 text-[13px] tracking-widest text-white tabular-nums focus:outline-none focus:border-white h-[36px]"
+              />
+              tail-out bars
+            </label>
+            <DialogNote>
+              bars to let voices ring out before the queued song starts.
+              0 = swap on the next bar.
+            </DialogNote>
             <button
               type="button"
               onClick={() => setPerformanceAutoAdvance(!performance.autoAdvance)}
-              className={`text-[11px] uppercase tracking-widest ${performance.autoAdvance ? 'text-white' : 'text-white/55'} hover:text-white`}
+              className={`mt-6 ${toggleClass(performance.autoAdvance === true)}`}
               title="when a song in song mode reaches its end, go on to the next song in the set"
             >
               {performance.autoAdvance ? '●' : '○'} walk the set
             </button>
-            <span className="text-white/55 text-[10px] normal-case tracking-normal">
+            <DialogNote>
               no song loops: each one in song mode plays once, then the next
               starts after the tail-out. the set ends after the last song.
-            </span>
-          </div>
-        </div>
+            </DialogNote>
+          </DialogSection>
 
-        {/* ACTIONS */}
-        <div className="flex items-center flex-wrap gap-2 mb-3">
-          <button
-            type="button"
-            onClick={handleSnapIntoNextEmpty}
-            disabled={!hasEmptySlot}
-            title={
-              hasEmptySlot
-                ? 'snap the current piece into the next empty song slot'
-                : 'all song slots full — clear one first'
-            }
-            className={[
-              'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
-              hasEmptySlot
-                ? 'border-white/15 text-white/80 hover:border-white hover:text-white'
-                : 'border-white/5 text-white/25 cursor-not-allowed',
-            ].join(' ')}
-          >
-            snap current
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleImportSongClick()}
-            disabled={!hasEmptySlot}
-            title={
-              hasEmptySlot
-                ? 'import a .seq file into the next empty song slot'
-                : 'all song slots full — clear one first'
-            }
-            className={[
-              'px-3 py-1 text-[11px] uppercase tracking-widest border transition-colors',
-              hasEmptySlot
-                ? 'border-white/15 text-white/80 hover:border-white hover:text-white'
-                : 'border-white/5 text-white/25 cursor-not-allowed',
-            ].join(' ')}
-          >
-            import song
-          </button>
-          <span className="w-px h-5 bg-white/15 mx-1" />
-          <button
-            type="button"
-            onClick={() => void handleSavePerformanceAsSeqset()}
-            title="export the whole performance (all songs) as a .seqset file"
-            className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/80 hover:border-white hover:text-white transition-colors"
-          >
-            save set (.seqset)
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleLoadSeqsetClick()}
-            title="load a .seqset file — replaces the current performance"
-            className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/80 hover:border-white hover:text-white transition-colors"
-          >
-            load set
-          </button>
-        </div>
-
-        {importError && (
-          <div className="text-[10px] normal-case tracking-normal text-red-400/90 mb-3">
-            {importError}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between mt-6">
-          <div className="text-[10px] normal-case tracking-normal text-white/40">
-            {playing
-              ? isTailingOut
-                ? `ending current song — ${performance.tailOutBarsRemaining} bar${performance.tailOutBarsRemaining === 1 ? '' : 's'} until swap`
-                : performance.pendingSong !== null
-                  ? `queued: song ${performance.pendingSong + 1}`
-                  : 'playing — clicks queue a tail-out swap at next bar'
-              : 'stopped — clicks load immediately'}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 text-[11px] uppercase tracking-widest border border-white text-white hover:bg-white/10 transition-colors"
-          >
-            close
-          </button>
-        </div>
-
-      </div>
-    </div>,
-    document.body,
+          <DialogSection label="song slots">
+            <DialogKeys
+              keys={[
+                ['click', 'load the song'],
+                ['shift-click', 'snap current into the slot'],
+                ['cmd-click', 'clear the slot'],
+                ['drag', 'change the order'],
+                ['name', 'click it to type a new one'],
+              ]}
+            />
+          </DialogSection>
+          </>
+        }
+      />
+    </FullScreenDialog>
   );
 }
 

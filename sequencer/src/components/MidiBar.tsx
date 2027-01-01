@@ -567,7 +567,7 @@ function MidiInputCluster() {
     setRenaming(false);
   }, [activeId]);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 flex-wrap">
       {renaming ? (
         <RenameInput onDone={() => setRenaming(false)} />
       ) : (
@@ -851,25 +851,25 @@ export function MidiBar() {
   const labelCls = 'text-[11px] uppercase tracking-widest opacity-55 w-[64px] shrink-0';
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls}>in</span>
         <MidiInDeviceSelector />
         <MidiRecByChannelToggle />
         <LaunchpadStatus />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls}>out</span>
         <MidiOutSelector />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls}>clock</span>
         <ClockRow />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls}>thru</span>
         <MidiThruRow />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <span className={labelCls}>mixer</span>
         <ExternalMixerRow />
       </div>

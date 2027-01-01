@@ -20,7 +20,15 @@ import { useSequencerStore, type TrackOutput } from '../state/store';
 
 const COMMON_BUFFER_SIZES = [64, 128, 256, 512, 1024];
 
-export function NativeAudioPanel() {
+// Renders two columns of the settings page: the device and its test tones, then
+// mix routing with `routingExtra` under it.
+export function NativeAudioPanel({
+  columnClass,
+  routingExtra,
+}: {
+  columnClass: string;
+  routingExtra?: React.ReactNode;
+}) {
   const [devices, setDevices] = useState<NativeDeviceInfo[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<string>('');
@@ -164,9 +172,11 @@ export function NativeAudioPanel() {
   const activeChannels = isOpen ? reportedChannels : channels;
 
   return (
-    <div className="flex flex-col gap-3 normal-case tracking-normal text-[12px]">
+    <>
+    <div className={columnClass}>
+      <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[10px] uppercase tracking-widest text-white/55">device</span>
+        <span className="text-[11px] uppercase tracking-widest text-white/55">audio device</span>
         <button
           type="button"
           onClick={() => void refreshDevices()}
@@ -183,7 +193,7 @@ export function NativeAudioPanel() {
       <select
         value={selectedDevice}
         onChange={(e) => onPickDevice(e.target.value)}
-        className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1"
+        className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
       >
         {devices.length === 0 && <option value="">— no devices —</option>}
         {devices.map((d) => (
@@ -202,7 +212,7 @@ export function NativeAudioPanel() {
             max={current?.maxOutputChannels ?? 32}
             value={channels}
             onChange={(e) => onChannels(parseInt(e.target.value, 10) || 1)}
-            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1"
+            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
           />
           {current && (
             <div className="text-[10px] text-white/40">max {current.maxOutputChannels}</div>
@@ -212,7 +222,7 @@ export function NativeAudioPanel() {
           <select
             value={sampleRate}
             onChange={(e) => onSampleRate(parseInt(e.target.value, 10))}
-            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1"
+            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
           >
             {(current?.supportedSampleRates ?? [44100, 48000, 96000]).map((sr) => (
               <option key={sr} value={sr}>
@@ -225,7 +235,7 @@ export function NativeAudioPanel() {
           <select
             value={bufferSize}
             onChange={(e) => onBufferSize(parseInt(e.target.value, 10))}
-            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1"
+            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
           >
             <option value={0}>default</option>
             {COMMON_BUFFER_SIZES.map((b) => (
@@ -248,13 +258,12 @@ export function NativeAudioPanel() {
           : 'device not open'}
       </div>
 
-      {error && <div className="text-[11px] text-red-400 font-mono">{error}</div>}
+      {error && <div className="text-[11px] text-white font-mono">{error}</div>}
+      </div>
 
-      <MixRoutingSection nativeChannels={activeChannels} isOpen={isOpen} />
-
-      <div className="flex flex-col gap-1 mt-3 pt-3 border-t border-white/10">
-        <div className="text-[10px] uppercase tracking-widest text-white/55">test tone (440 hz)</div>
-        <div className="text-[10px] text-white/40">click a channel number to fire a sine on it — verifies the physical routing on a new interface.</div>
+      <div className="flex flex-col gap-1">
+        <div className="text-[11px] uppercase tracking-widest text-white/55">test tone (440 hz)</div>
+        <div className="text-[11px] text-white/55">click a channel number to fire a sine on it — verifies the physical routing on a new interface.</div>
         <div className="flex flex-wrap gap-1 mt-1">
           {Array.from({ length: activeChannels }).map((_, i) => {
             const active = activeToneChannel === i;
@@ -280,6 +289,11 @@ export function NativeAudioPanel() {
         </div>
       </div>
     </div>
+    <div className={columnClass}>
+      <MixRoutingSection nativeChannels={activeChannels} isOpen={isOpen} />
+      {routingExtra}
+    </div>
+    </>
   );
 }
 
@@ -307,9 +321,9 @@ function MixRoutingSection({
   const mix = useSequencerStore((s) => s.nativeMix);
   const setNativeMix = useSequencerStore((s) => s.setNativeMix);
   return (
-    <div className="flex flex-col gap-2 mt-3 pt-3 border-t border-white/10">
-      <div className="text-[10px] uppercase tracking-widest text-white/55">mix routing</div>
-      <div className="text-[10px] text-white/40">
+    <div className="flex flex-col gap-2">
+      <div className="text-[11px] uppercase tracking-widest text-white/55">mix routing</div>
+      <div className="text-[11px] text-white/55">
         multi-out OFF folds everything to 1-2. ON honors per-track outputs (in the row settings) + the FX bus channel below.
       </div>
       <div className="flex items-center gap-3 mt-1">
@@ -343,6 +357,34 @@ function MixRoutingSection({
           {mix.fxBypass ? '● fx bypassed' : '○ fx'}
         </button>
       </div>
+      <div className="flex items-center gap-3 mt-2">
+        <button
+          type="button"
+          onClick={() => setNativeMix({ limiter: !mix.limiter })}
+          className={
+            mix.limiter
+              ? 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white text-white bg-white/10'
+              : 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
+          }
+          title="a brick-wall limiter on every output pair, the last thing before the interface. nothing goes out above the ceiling. adds about 2 ms."
+        >
+          output limiter {mix.limiter ? '● on' : '○ off'}
+        </button>
+        <input
+          type="number"
+          min={-30}
+          max={0}
+          step={1}
+          value={mix.limiterCeilingDb}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (Number.isFinite(n)) setNativeMix({ limiterCeilingDb: Math.max(-30, Math.min(0, n)) });
+          }}
+          className="w-16 bg-transparent border border-white/15 px-2 py-1 text-[11px] text-white tabular-nums focus:outline-none focus:border-white"
+          title="ceiling in dBFS: the loudest level any output can reach"
+        />
+        <span className="text-[10px] text-white/40">ceiling, dBFS</span>
+      </div>
       <div className="flex flex-col gap-1 mt-2">
         <span className="text-[10px] uppercase tracking-widest text-white/55">fx output</span>
         <select
@@ -355,7 +397,7 @@ function MixRoutingSection({
             setNativeMix({ fxOutput: { firstChannel, stereo } });
           }}
           disabled={!isOpen || !mix.multiOut}
-          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1 disabled:text-white/30"
+          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
               ? 'multi-out is OFF — FX bus folds to 1-2 regardless of this setting.'
@@ -380,7 +422,7 @@ function MixRoutingSection({
             setNativeMix({ metronomeOutput: { firstChannel, stereo: false } });
           }}
           disabled={!isOpen || !mix.multiOut}
-          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 py-1 disabled:text-white/30"
+          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
               ? 'multi-out is OFF — the metronome folds to 1-2 regardless of this setting.'
