@@ -46,14 +46,22 @@
         "name": "newspeech song",
         "description": "newspeech sequence song",
         "role": "Editor",
-        "mimeType": "application/json"
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "com.newspeechsound.seq",
+          "conformsTo": ["public.json"]
+        }
       },
       {
         "ext": ["seqset"],
         "name": "newspeech set",
         "description": "newspeech sequence set",
         "role": "Editor",
-        "mimeType": "application/json"
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "com.newspeechsound.seqset",
+          "conformsTo": ["public.json"]
+        }
       }
     ],
     "icon": [

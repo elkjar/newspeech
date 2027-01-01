@@ -486,6 +486,7 @@ const LS_MIDI_THRU_IN = 'newspeech.sequencer.midiThruIn';
 const LS_MIDI_THRU_OUT = 'newspeech.sequencer.midiThruOut';
 // The record input's channels 1-8 play melodic tracks 1-8 (see midiRecByChannel).
 // Rig routing too: it says what is plugged in, not what the song is.
+const LS_MIDI_REC_INPUT = 'newspeech.sequencer.midiRecInputPort';
 const LS_MIDI_REC_BY_CHANNEL = 'newspeech.sequencer.midiRecByChannel';
 
 function readPersistedString(key: string): string | null {
@@ -1115,7 +1116,8 @@ export interface SequencerState {
   // that's why the old monitor-only `inputLive` toggle was dropped. The drum
   // page's top-row arms drive this same flag, so the per-track record dot in the
   // app UI lights up. midiRecInputPort gates which device's note-on messages
-  // reach the recorder; null = recording off entirely.
+  // reach the recorder; null = recording off entirely. Persisted per machine,
+  // not in .seq: opening a song or a set keeps the input.
   setTrackInputArmed: (trackId: string, armed: boolean) => void;
   midiRecInputPort: string | null;
   setMidiRecInputPort: (port: string | null) => void;
@@ -1692,7 +1694,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   externalMixerProfileId: readPersistedExternalMixerProfile(),
   externalMixerPort: readPersistedExternalMixerPort(),
   liveMasterOff: readPersistedLiveMasterOff(),
-  midiRecInputPort: null,
+  midiRecInputPort: readPersistedString(LS_MIDI_REC_INPUT),
   midiRecByChannel: readPersistedString(LS_MIDI_REC_BY_CHANNEL) === '1',
   songTitle: null,
   docPath: null,
@@ -2413,7 +2415,10 @@ export const useSequencerStore = create<SequencerState>((set) => ({
         }),
       };
     }),
-  setMidiRecInputPort: (port) => set({ midiRecInputPort: port }),
+  setMidiRecInputPort: (port) => {
+    writePersistedString(LS_MIDI_REC_INPUT, port);
+    set({ midiRecInputPort: port });
+  },
   setMidiRecByChannel: (midiRecByChannel) => {
     writePersistedString(LS_MIDI_REC_BY_CHANNEL, midiRecByChannel ? '1' : null);
     set({ midiRecByChannel });

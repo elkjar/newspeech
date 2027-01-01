@@ -102,7 +102,6 @@ const WATCHED: (keyof SequencerState)[] = [
   'tracks',
   'lfos',
   'midiOutDeviceId',
-  'midiRecInputPort',
   'viewSection',
   'density',
   'chaos',
