@@ -664,8 +664,8 @@ export interface Performance {
   // song. 0 = atomic swap on next bar boundary (same as scene swap).
   tailOutBars: number;
   // Walk the set: when a written song (song mode) reaches its end, go on to
-  // the next filled slot by itself, after the tail-out. A looping song then
-  // plays one pass; the last song ends or loops as authored. Off = every
+  // the next filled slot by itself, after the tail-out. No song loops while
+  // the set walks: each plays one pass and the set ends after the last. Off = every
   // song stays until the player picks another (the default, and how a set
   // behaved before 0.32.0). Saved in the .seqset.
   autoAdvance?: boolean;

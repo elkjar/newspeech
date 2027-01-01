@@ -493,8 +493,8 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
               {performance.autoAdvance ? '●' : '○'} walk the set
             </button>
             <span className="text-white/55 text-[10px] normal-case tracking-normal">
-              a song in song mode plays once, then the next one starts after
-              the tail-out. the last song ends or loops as it was written.
+              no song loops: each one in song mode plays once, then the next
+              starts after the tail-out. the set ends after the last song.
             </span>
           </div>
         </div>

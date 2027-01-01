@@ -696,15 +696,15 @@ function arrangementAdvance(
     // one song forever. If nothing is staged yet a looping song wraps and
     // tries again next pass; a non-looping one ends as authored.
     // The same holds in Sequence for a set switched to walk by itself
-    // (performance.autoAdvance): slot order, no wrap, so the last song ends
-    // or loops as authored.
+    // (performance.autoAdvance): slot order, no wrap. No song in a walking
+    // set loops, so the set ends after its last song.
     const walks = !nextSongProvider && store.performance.autoAdvance === true && store.performance.activeSong !== null;
     const setNext = nextSongProvider
       ? nextSongProvider(store)
       : walks
         ? findNextSong(store.performance.songs, store.performance.activeSong as number)
         : null;
-    if (setNext !== null || !arr.loop) {
+    if (setNext !== null || !arr.loop || walks) {
       // End of song. Let the final row play its full `bars` (elapsed reaches
       // rowBars-1 = its last bar → return), then at the next boundary
       // (elapsed === rowBars) gate that bar's emission via pendingEnd and tear

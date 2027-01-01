@@ -114,6 +114,12 @@ export function installDispatcher(): () => void {
       if (performance.pendingSong !== null) {
         if (performance.tailOutBarsRemaining > 0) {
           useSequencerStore.getState().tickPerformanceTailOut();
+          // The last tail-out bar has just ended: swap on this boundary.
+          // Waiting for the next one let the old song play a bar again
+          // (it sounded like the song starting over before the cut).
+          if (useSequencerStore.getState().performance.tailOutBarsRemaining === 0) {
+            useSequencerStore.getState().commitPendingSong(globalStep);
+          }
         } else {
           useSequencerStore.getState().commitPendingSong(globalStep);
         }

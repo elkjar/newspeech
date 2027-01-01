@@ -42,10 +42,11 @@ it('leaves a looping song looping when the set does not walk', () => {
   expect(S.getState().performance.activeSong).toBe(0);
 });
 
-it('on the last song, loops as written', () => {
+it('ends after the last song even when that song is set to loop', () => {
   G.setNextSongProvider(null);
   setUp(true, 3);
   S.setState((s) => ({ performance: { ...s.performance, activeSong: 1 } }));
-  bars(12);
+  bars(3);
   expect(S.getState().performance.pendingSong).toBe(null);
+  expect(S.getState().arrangement.pendingEnd).toBe(true);
 });

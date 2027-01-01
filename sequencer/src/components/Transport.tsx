@@ -15,6 +15,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 // .seqcomp accepted on import for back-compat with the short-lived
 // 2026-05-24 intermediate naming; save always writes .seq going forward.
 const SONG_FILTER = [{ name: 'newspeech song', extensions: ['seq', 'seqcomp'] }];
+const OPEN_FILTER = [{ name: 'newspeech song or set', extensions: ['seq', 'seqcomp', 'seqset'] }];
 
 // Canonical "save current song" action — single source of truth for the
 // song-save flow. When the working state is bound to a .seq on disk
@@ -132,8 +133,17 @@ export async function loadProjectFromPicker(): Promise<void> {
   if (!isTauri()) return;
   try {
     const { open: pickFile } = await import('@tauri-apps/plugin-dialog');
-    const picked = await pickFile({ multiple: false, filters: SONG_FILTER });
+    const picked = await pickFile({ multiple: false, filters: OPEN_FILTER });
     if (!picked || typeof picked !== 'string') return;
+    // A set opens as the whole performance, the same as from Finder.
+    if (/\.seqset$/i.test(picked)) {
+      const { loadSeqsetFile } = await import('../state/setLoader');
+      const result = await loadSeqsetFile(picked);
+      const toast = useSequencerStore.getState().pushToast;
+      if (!result.ok) toast({ kind: 'error', text: `set load failed · ${result.error}` });
+      else if (result.missing.length) toast({ kind: 'error', text: `set opened · missing ${result.missing.join(', ')}` });
+      return;
+    }
     const text = await invoke<string>('read_text_file', { path: picked });
     if (loadProjectFromText(text)) adoptLoadedFile(picked);
   } catch (err) {
@@ -205,7 +215,7 @@ export function SongFileButtons() {
       </button>
       <button
         type="button"
-        title="load a .seq file into the current song"
+        title="open a song (.seq) into the current song, or a set (.seqset) as the whole performance"
         aria-label="load song"
         style={{ width: 20, height: 20 }}
         className={TOP_BAR_BUTTON}
