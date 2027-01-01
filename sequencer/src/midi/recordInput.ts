@@ -30,16 +30,24 @@ import { updateSentSustain } from '../audio/midiOut';
 import type { ChordVoicing } from '../audio/chords';
 import type { MidiMessage } from './midiIn';
 
-// Notes currently held down on the record device, keyed by raw MIDI note
-// number. Set on every note-on while armed so note-off can release the
+// Notes currently held down on the record device, keyed by channel and raw
+// MIDI note number (noteKey). Set on every note-on while armed so note-off can release the
 // sustaining monitor voice. Module-level: a key release can arrive many ticks
 // after the press.
 interface HeldNote {
   trackId: string;
   noteId: number; // monitor voice handle, for targeted note-off release
+  byChannel: boolean; // went to its channel's track: the keyboard's pedal doesn't hold it
   overdub: RecordedOverdub | null; // set if this press recorded a step; note-off writes its gate
 }
 const heldNotes = new Map<number, HeldNote>();
+const noteKey = (msg: { ch: number; num: number }): number => msg.ch * 128 + msg.num;
+
+// Channels 1-8 each play their own melodic track when midiRecByChannel is on.
+// msg.ch is 0-based.
+const CHANNEL_TRACKS = 8;
+const goesByChannel = (ch: number): boolean =>
+  ch < CHANNEL_TRACKS && useSequencerStore.getState().midiRecByChannel;
 
 // Sustain pedal (CC 64) on the record device. Instrument rows get the pedal
 // itself on their port + channel and the synth does the sustaining. Sequence's
@@ -77,6 +85,7 @@ export function trySustainPedal(msg: MidiMessage): boolean {
   const ours =
     (!!midiRecInputPort && msg.port === midiRecInputPort) || (pedal > 0 && msg.port === pedalPort);
   if (!ours) return false;
+  if (goesByChannel(msg.ch)) return true; // not the keyboard's
   pedalPort = msg.port;
   if (msg.value > 0) {
     const target = resolveInputTarget();
@@ -139,7 +148,20 @@ export function tryRecordNote(msg: MidiMessage): boolean {
   // Resolve the target channel + write step — the SAME logic the Launchpad pages
   // use (see resolveInputTarget). Falls through (return false → CC bindings) when
   // no channel has been engaged.
-  const resolved = resolveInputTarget();
+  //
+  // A note on a channel with a track of its own goes there instead, whatever is
+  // armed, hovered or selected. It records only while that track is armed and
+  // the transport runs; a hovered step is the keyboard's, so an arp left running
+  // can't write into it.
+  const byChannel = goesByChannel(msg.ch);
+  let resolved: InputTarget | null;
+  if (byChannel) {
+    const track = state.tracks.filter((t) => t.section === 'melodic')[msg.ch];
+    if (!track) return true; // no such track: silent, not the active one
+    resolved = { track, writeIndex: null };
+  } else {
+    resolved = resolveInputTarget();
+  }
   if (!resolved) return false;
   const target = resolved.track;
 
@@ -164,13 +186,14 @@ export function tryRecordNote(msg: MidiMessage): boolean {
   // never also fire a CC/note binding.
   // A key struck again while the pedal holds it: end the first one, as a piano
   // does, instead of stacking voices.
-  const restruck = pedalled.get(msg.num);
+  const key = noteKey(msg);
+  const restruck = pedalled.get(key);
   if (restruck) {
-    pedalled.delete(msg.num);
+    pedalled.delete(key);
     letGo(restruck);
   }
   // The pedal may have gone down while another track was the target.
-  if (pedal > 0) monitorSustain(target, pedal);
+  if (pedal > 0 && !byChannel) monitorSustain(target, pedal);
   const noteId = nextNoteId++;
   monitorNote(target, soundingMidi, msg.value / 127, noteId);
 
@@ -182,7 +205,7 @@ export function tryRecordNote(msg: MidiMessage): boolean {
 
   // Re-pressing a still-held note just resets the anchor (its old monitor
   // voice, if monophonic, was already choked by this trigger).
-  heldNotes.set(msg.num, { trackId: target.id, noteId, overdub });
+  heldNotes.set(key, { trackId: target.id, noteId, byChannel, overdub });
 
   return true;
 }
@@ -363,12 +386,13 @@ export function tryRecordNoteOff(msg: MidiMessage): boolean {
     return false;
   }
 
-  const held = heldNotes.get(msg.num);
+  const key = noteKey(msg);
+  const held = heldNotes.get(key);
   if (!held) return true; // not a note we're tracking — consume and move on
-  heldNotes.delete(msg.num);
+  heldNotes.delete(key);
 
-  if (pedal >= PEDAL_DOWN) {
-    pedalled.set(msg.num, held);
+  if (pedal >= PEDAL_DOWN && !held.byChannel) {
+    pedalled.set(key, held);
     const t = state.tracks.find((x) => x.id === held.trackId);
     if (t?.source.kind === 'instrument') monitorRelease(t, held.noteId);
     return true;

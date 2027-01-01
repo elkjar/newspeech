@@ -473,6 +473,9 @@ function writePersistedSyncSource(v: 'internal' | 'external'): void {
 // bus port. Rig routing, persisted per machine like the clock ports, not in .seq.
 const LS_MIDI_THRU_IN = 'newspeech.sequencer.midiThruIn';
 const LS_MIDI_THRU_OUT = 'newspeech.sequencer.midiThruOut';
+// The record input's channels 1-8 play melodic tracks 1-8 (see midiRecByChannel).
+// Rig routing too: it says what is plugged in, not what the song is.
+const LS_MIDI_REC_BY_CHANNEL = 'newspeech.sequencer.midiRecByChannel';
 
 function readPersistedString(key: string): string | null {
   if (typeof localStorage === 'undefined') return null;
@@ -1099,6 +1102,11 @@ export interface SequencerState {
   setTrackInputArmed: (trackId: string, armed: boolean) => void;
   midiRecInputPort: string | null;
   setMidiRecInputPort: (port: string | null) => void;
+  // On: notes on the record input's channels 1-8 go to melodic tracks 1-8
+  // (TELEX's PLAYER parts, each on a track of its own); channels 9-16 still
+  // play the active track (the keyboard). Off: every channel plays the active track.
+  midiRecByChannel: boolean;
+  setMidiRecByChannel: (on: boolean) => void;
   // Document binding — which .seq file on disk the working state belongs to.
   // songTitle is authored state (serialized into the .seq as `name`); docPath
   // and docDirty are session-only. Dirty is computed in state/document.ts by
@@ -1663,6 +1671,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   externalMixerPort: readPersistedExternalMixerPort(),
   liveMasterOff: readPersistedLiveMasterOff(),
   midiRecInputPort: null,
+  midiRecByChannel: readPersistedString(LS_MIDI_REC_BY_CHANNEL) === '1',
   songTitle: null,
   docPath: null,
   docDirty: false,
@@ -2383,6 +2392,10 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       };
     }),
   setMidiRecInputPort: (port) => set({ midiRecInputPort: port }),
+  setMidiRecByChannel: (midiRecByChannel) => {
+    writePersistedString(LS_MIDI_REC_BY_CHANNEL, midiRecByChannel ? '1' : null);
+    set({ midiRecByChannel });
+  },
   setSongTitle: (name) =>
     set({ songTitle: name && name.trim() ? name.trim() : null }),
   setTrackLength: (trackId, length) => {

@@ -312,6 +312,26 @@ function MidiInDeviceSelector() {
   );
 }
 
+// Modifier on the record input: its channels 1-8 each play a melodic track.
+function MidiRecByChannelToggle() {
+  const on = useSequencerStore((s) => s.midiRecByChannel);
+  const setOn = useSequencerStore((s) => s.setMidiRecByChannel);
+  return (
+    <button
+      type="button"
+      onClick={() => setOn(!on)}
+      className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+      title={
+        on
+          ? 'on: midi channels 1–8 play melodic tracks 1–8. channels 9–16 play the active track'
+          : 'off: every midi channel plays the active track'
+      }
+    >
+      {on ? '●' : '○'} ch 1–8 → tracks
+    </button>
+  );
+}
+
 function MidiOutSelector() {
   const outputs = useMIDIOutputs();
   const deviceId = useSequencerStore((s) => s.midiOutDeviceId);
@@ -834,6 +854,7 @@ export function MidiBar() {
       <div className="flex items-center gap-2">
         <span className={labelCls}>in</span>
         <MidiInDeviceSelector />
+        <MidiRecByChannelToggle />
         <LaunchpadStatus />
       </div>
       <div className="flex items-center gap-2">
