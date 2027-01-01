@@ -414,6 +414,7 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_set_strip_analyser,
       audio::audio_set_master_bypass,
       audio::audio_set_safety_limiter,
+      audio::audio_set_safety_limiter_ceiling,
       audio::audio_safety_limiter_gr,
       audio::audio_start_recording_combined,
       audio::audio_stop_recording_combined,

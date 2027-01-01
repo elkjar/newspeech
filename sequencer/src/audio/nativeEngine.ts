@@ -1013,6 +1013,11 @@ export async function setSafetyLimiter(enabled: boolean): Promise<void> {
   await invoke<void>('audio_set_safety_limiter', { enabled });
 }
 
+// The limiter's ceiling in dBFS (−30…0). Sequence's output limiter sets it.
+export async function setSafetyLimiterCeiling(db: number): Promise<void> {
+  await invoke<void>('audio_set_safety_limiter_ceiling', { db });
+}
+
 // Combined recording (phase 7f-1). Path is absolute filesystem path —
 // caller builds it from the configured recordings dir + a timestamped
 // filename. Rust opens the WAV (16-bit PCM, stereo, device sample

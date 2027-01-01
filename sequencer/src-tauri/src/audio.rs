@@ -3078,6 +3078,12 @@ static SAFETY_LIMITER_ENABLED: AtomicBool = AtomicBool::new(false);
 // Gain reduction over the most recent block, dB ≥ 0, f32 bits — the meter.
 static SAFETY_LIMITER_GR_DB: AtomicU32 = AtomicU32::new(0);
 const SAFETY_LIMITER_CEILING_DB: f32 = -1.0;
+// The ceiling in use, dBFS as f32 bits. Sequence's output limiter sets it
+// (audio_set_safety_limiter_ceiling); BROADCAST leaves the default.
+static SAFETY_LIMITER_CEILING_NOW_DB: AtomicU32 = AtomicU32::new(0xBF80_0000); // -1.0
+// Output pairs limited, each by itself, so a peak on one pair never ducks
+// another. Devices with more channels leave the rest unlimited.
+const SAFETY_LIMITER_MAX_PAIRS: usize = 16;
 const SAFETY_LIMITER_LOOKAHEAD_MS: f32 = 2.0;
 const SAFETY_LIMITER_RELEASE_MS: f32 = 120.0;
 
@@ -3189,9 +3195,19 @@ impl SafetyLimiter {
   }
 
   fn process(&mut self, buf: &mut [f32], frames: usize, n_ch: usize) {
-    if n_ch == 0 || frames == 0 {
-      return;
+    let gr_db = self.process_pair(buf, frames, n_ch, 0);
+    SAFETY_LIMITER_GR_DB.store(gr_db.to_bits(), Ordering::Relaxed);
+  }
+
+  // Limits the pair starting at channel `ch0` (one channel when it is the
+  // last of an odd count). Returns the block's gain reduction in dB (≥ 0).
+  fn process_pair(&mut self, buf: &mut [f32], frames: usize, n_ch: usize, ch0: usize) -> f32 {
+    if ch0 >= n_ch || frames == 0 {
+      return 0.0;
     }
+    let pair = ch0 + 1 < n_ch;
+    let db = f32::from_bits(SAFETY_LIMITER_CEILING_NOW_DB.load(Ordering::Relaxed));
+    self.ceiling = 10.0_f32.powf(db.clamp(-30.0, 0.0) / 20.0);
     self.active = true;
     if !self.avg_sum.is_finite() || !self.rel_env.is_finite() {
       self.reset();
@@ -3201,8 +3217,8 @@ impl SafetyLimiter {
     let c = self.ceiling;
     let mut block_min: f32 = 1.0;
     for f in 0..frames {
-      let il = f * n_ch;
-      let ir = if n_ch >= 2 { il + 1 } else { il };
+      let il = f * n_ch + ch0;
+      let ir = if pair { il + 1 } else { il };
       let xl = buf[il];
       let xr = buf[ir];
       let peak = xl.abs().max(xr.abs());
@@ -3252,12 +3268,11 @@ impl SafetyLimiter {
         self.dpos = 0;
       }
       buf[il] = (yl * s).clamp(-c, c);
-      if n_ch >= 2 {
+      if pair {
         buf[ir] = (yr * s).clamp(-c, c);
       }
     }
-    let gr_db = if block_min > 0.0 { -20.0 * block_min.log10() } else { 60.0 };
-    SAFETY_LIMITER_GR_DB.store(gr_db.to_bits(), Ordering::Relaxed);
+    if block_min > 0.0 { -20.0 * block_min.log10() } else { 60.0 }
   }
 }
 
@@ -8186,7 +8201,8 @@ fn build_stream(
   let mut tape_buffer = TapeBuffer::new(sample_rate);
   let mut glitch_machine = GlitchMachine::new(sample_rate);
   let mut master_stage = MasterStage::new(sample_rate);
-  let mut safety_limiter = SafetyLimiter::new(sample_rate);
+  let mut safety_limiters: Vec<SafetyLimiter> =
+    (0..SAFETY_LIMITER_MAX_PAIRS).map(|_| SafetyLimiter::new(sample_rate)).collect();
   // Audio-thread-safe RNG (seeded once at stream construction, then
   // never touches the OS again). Used for per-trigger ±3-cent detune
   // jitter so stacked voices don't lock in tune and phase out. Mirrors
@@ -11228,12 +11244,21 @@ fn build_stream(
             inflator,
             master_bypass,
           );
-          // 5.6) Safety limiter — the last thing before the recorder tap and
-          // the device, so recordings match the stream. BROADCAST only.
-          if SAFETY_LIMITER_ENABLED.load(Ordering::Relaxed) {
-            safety_limiter.process(buf, frames, n_ch);
-          } else {
-            safety_limiter.idle();
+        }
+        // 5.6) Safety limiter — the last thing before the recorder tap and
+        // the device, so recordings match what goes out. Every output pair
+        // by itself, multi-out included (where the master chain is skipped
+        // and nothing else holds a peak back). BROADCAST turns it on at
+        // boot; in Sequence it is the output limiter in audio settings.
+        if SAFETY_LIMITER_ENABLED.load(Ordering::Relaxed) {
+          let mut gr_db: f32 = 0.0;
+          for (p, lim) in safety_limiters.iter_mut().enumerate() {
+            gr_db = gr_db.max(lim.process_pair(buf, frames, n_ch, p * 2));
+          }
+          SAFETY_LIMITER_GR_DB.store(gr_db.to_bits(), Ordering::Relaxed);
+        } else {
+          for lim in safety_limiters.iter_mut() {
+            lim.idle();
           }
         }
 
@@ -12079,6 +12104,14 @@ pub fn audio_set_safety_limiter(enabled: bool) -> Result<(), String> {
   Ok(())
 }
 
+// The limiter's ceiling in dBFS (−30…0). Sequence's output limiter sets it.
+#[tauri::command]
+pub fn audio_set_safety_limiter_ceiling(db: f32) -> Result<(), String> {
+  let db = if db.is_finite() { db.clamp(-30.0, 0.0) } else { SAFETY_LIMITER_CEILING_DB };
+  SAFETY_LIMITER_CEILING_NOW_DB.store(db.to_bits(), Ordering::Release);
+  Ok(())
+}
+
 // Current gain reduction in dB (≥ 0; 0 when off or not limiting).
 #[tauri::command]
 pub fn audio_safety_limiter_gr() -> f32 {
@@ -12598,6 +12631,31 @@ mod safety_limiter_tests {
     let out1 = run(&mut lim1, &mono, 1);
     let peak1 = out1.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak1 <= c + 1e-6, "mono peak {peak1}");
+  }
+
+  // A later output pair is held to the ceiling and the first pair, which is
+  // quiet, is passed through untouched (only delayed).
+  #[test]
+  fn limits_a_later_pair_by_itself() {
+    let sr = 48_000;
+    let (n_ch, frames) = (4usize, 9_600usize);
+    let mut buf = vec![0.0f32; frames * n_ch];
+    for f in 0..frames {
+      let s = (f as f32 * 0.05).sin();
+      buf[f * n_ch] = 0.2 * s;
+      buf[f * n_ch + 1] = 0.2 * s;
+      buf[f * n_ch + 2] = 1.8 * s;
+      buf[f * n_ch + 3] = 1.8 * s;
+    }
+    let mut a = SafetyLimiter::new(sr);
+    let mut b = SafetyLimiter::new(sr);
+    let gr_a = a.process_pair(&mut buf, frames, n_ch, 0);
+    let gr_b = b.process_pair(&mut buf, frames, n_ch, 2);
+    let c = a.ceiling;
+    let peak = |ch: usize| (0..frames).fold(0.0f32, |m, f| m.max(buf[f * n_ch + ch].abs()));
+    assert!(gr_a == 0.0 && gr_b > 3.0, "gr {gr_a} {gr_b}");
+    assert!(peak(2) <= c + 1e-6 && peak(3) <= c + 1e-6);
+    assert!((peak(0) - 0.2).abs() < 1e-3, "first pair {}", peak(0));
   }
 }
 

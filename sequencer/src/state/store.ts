@@ -247,6 +247,10 @@ export interface NativeMix {
   // OFF, like every other voice). Defaults to mono — a click cue is typically
   // a single dedicated channel (e.g. a performer's monitor send), not a pair.
   metronomeOutput: TrackOutput;
+  // Output limiter: a brick wall on every output pair, the last thing before
+  // the device, so a loud note can't clip the mixer or interface after it.
+  limiter: boolean;
+  limiterCeilingDb: number;
 }
 
 export const DEFAULT_NATIVE_MIX: NativeMix = {
@@ -254,6 +258,8 @@ export const DEFAULT_NATIVE_MIX: NativeMix = {
   fxOutput: { firstChannel: 0, stereo: true },
   fxBypass: false,
   metronomeOutput: { firstChannel: 0, stereo: false },
+  limiter: false,
+  limiterCeilingDb: -6,
 };
 
 const LS_NATIVE_MIX = 'newspeech.sequencer.nativeMix';
@@ -282,6 +288,11 @@ function readPersistedNativeMix(): NativeMix {
       fxOutput: sanitizeOut(v.fxOutput, DEFAULT_NATIVE_MIX.fxOutput),
       fxBypass: typeof v.fxBypass === 'boolean' ? v.fxBypass : DEFAULT_NATIVE_MIX.fxBypass,
       metronomeOutput: sanitizeOut(v.metronomeOutput, DEFAULT_NATIVE_MIX.metronomeOutput),
+      limiter: typeof v.limiter === 'boolean' ? v.limiter : DEFAULT_NATIVE_MIX.limiter,
+      limiterCeilingDb:
+        typeof v.limiterCeilingDb === 'number' && Number.isFinite(v.limiterCeilingDb)
+          ? Math.max(-30, Math.min(0, v.limiterCeilingDb))
+          : DEFAULT_NATIVE_MIX.limiterCeilingDb,
     };
   } catch {
     return { ...DEFAULT_NATIVE_MIX };

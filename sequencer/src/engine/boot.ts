@@ -13,6 +13,8 @@ import {
   repitchNote,
   releaseNote,
   setMixRouting,
+  setSafetyLimiter,
+  setSafetyLimiterCeiling,
   fireGlitch,
   initNativeAudio,
   installDeviceRateWatch,
@@ -233,6 +235,26 @@ export function installNativeAudio(opts: { recorder: boolean }): () => void {
     void import('../audio/nativeRecorder').then((m) => m.subscribeNativeRecorder());
   }
   return () => {};
+}
+
+// Sequence's output limiter (audio settings): switch + ceiling. Sequence
+// only: BROADCAST turns the same limiter on itself at its fixed ceiling, and
+// an offline export leaves it off.
+export function installOutputLimiterPush(): () => void {
+  const push = (mix: { limiter: boolean; limiterCeilingDb: number }) => {
+    void setSafetyLimiterCeiling(mix.limiterCeilingDb)
+      .then(() => setSafetyLimiter(mix.limiter))
+      .catch((err) => console.warn('[limiter]', err));
+  };
+  push(useSequencerStore.getState().nativeMix);
+  return useSequencerStore.subscribe((state, prev) => {
+    if (
+      state.nativeMix.limiter !== prev.nativeMix.limiter ||
+      state.nativeMix.limiterCeilingDb !== prev.nativeMix.limiterCeilingDb
+    ) {
+      push(state.nativeMix);
+    }
+  });
 }
 
 // Push mix-routing changes (multi_out, fxOutput, fxBypass) on every
