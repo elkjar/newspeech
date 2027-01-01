@@ -671,6 +671,8 @@ function arrangementAdvance(
   const arr = store.arrangement;
   if (!arr.active || arr.rows.length === 0) return;
   if (store.pendingBank !== null || store.composition.pendingScene !== null) return;
+  // A song swap is already counting down its tail-out: the arrangement is over.
+  if (store.performance.pendingSong !== null) return;
   const row = arr.rows[arr.cursor] ?? arr.rows[0];
   const rowBars = Math.max(1, Math.floor(row.bars));
   const elapsed = Math.floor((globalStep - arr.cursorStartStep) / STEPS_PER_BAR);
@@ -693,7 +695,15 @@ function arrangementAdvance(
     // loop flag is a Sequence-side convenience and doesn't hold the set on
     // one song forever. If nothing is staged yet a looping song wraps and
     // tries again next pass; a non-looping one ends as authored.
-    const setNext = nextSongProvider ? nextSongProvider(store) : null;
+    // The same holds in Sequence for a set switched to walk by itself
+    // (performance.autoAdvance): slot order, no wrap, so the last song ends
+    // or loops as authored.
+    const walks = !nextSongProvider && store.performance.autoAdvance === true && store.performance.activeSong !== null;
+    const setNext = nextSongProvider
+      ? nextSongProvider(store)
+      : walks
+        ? findNextSong(store.performance.songs, store.performance.activeSong as number)
+        : null;
     if (setNext !== null || !arr.loop) {
       // End of song. Let the final row play its full `bars` (elapsed reaches
       // rowBars-1 = its last bar → return), then at the next boundary
@@ -702,7 +712,11 @@ function arrangementAdvance(
       // synchronously from inside its own tick loop corrupts the step counter.
       if (elapsed >= rowBars && !arr.pendingEnd) {
         if (setNext !== null) {
-          handToNextSong(store, setNext, globalStep);
+          // Sequence's own walk rings the song out over the set's tail-out
+          // bars, as a hand-picked song change does; with no tail-out it
+          // swaps on this bar like BROADCAST.
+          if (walks && store.performance.tailOutBars > 0) store.queueSongAuto(setNext);
+          else handToNextSong(store, setNext, globalStep);
           return;
         }
         store.setArrangementPendingEnd(true);

@@ -654,6 +654,7 @@ interface PersistedSeqset {
   songRefs: (SeqsetSongRef | null)[];
   activeSong: number | null;
   tailOutBars: number;
+  autoAdvance?: boolean;
 }
 
 function dirnameOf(p: string): string {
@@ -733,6 +734,7 @@ export function exportPerformance(setPath: string): string {
     songRefs,
     activeSong: s.performance.activeSong,
     tailOutBars: s.performance.tailOutBars,
+    autoAdvance: s.performance.autoAdvance === true,
   };
   return JSON.stringify(data, null, 2);
 }
@@ -744,6 +746,7 @@ export type ParsedSeqset =
       refs: (SeqsetSongRef | null)[];
       activeSong: number | null;
       tailOutBars: number;
+      autoAdvance: boolean;
     }
   | { kind: 'embedded'; performance: Performance };
 
@@ -794,6 +797,7 @@ export function parseSeqset(json: string): ParsedSeqset | null {
       refs,
       activeSong,
       tailOutBars,
+      autoAdvance: d.autoAdvance === true,
     };
   }
   const legacy = parsePerformanceFromSeqset(json);

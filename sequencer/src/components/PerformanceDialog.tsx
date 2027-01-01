@@ -211,6 +211,9 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
   const setPerformanceTailOutBars = useSequencerStore(
     (s) => s.setPerformanceTailOutBars,
   );
+  const setPerformanceAutoAdvance = useSequencerStore(
+    (s) => s.setPerformanceAutoAdvance,
+  );
   const setPerformanceName = useSequencerStore((s) => s.setPerformanceName);
   const setSongName = useSequencerStore((s) => s.setSongName);
 
@@ -478,6 +481,20 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
             <span className="text-white/55 text-[10px] normal-case tracking-normal">
               bars to let voices ring out before snapping to the queued song.
               0 = atomic snap on next bar.
+            </span>
+          </div>
+          <div className="flex items-center gap-3 mt-3">
+            <button
+              type="button"
+              onClick={() => setPerformanceAutoAdvance(!performance.autoAdvance)}
+              className={`text-[11px] uppercase tracking-widest ${performance.autoAdvance ? 'text-white' : 'text-white/55'} hover:text-white`}
+              title="when a song in song mode reaches its end, go on to the next song in the set"
+            >
+              {performance.autoAdvance ? '●' : '○'} walk the set
+            </button>
+            <span className="text-white/55 text-[10px] normal-case tracking-normal">
+              a song in song mode plays once, then the next one starts after
+              the tail-out. the last song ends or loops as it was written.
             </span>
           </div>
         </div>

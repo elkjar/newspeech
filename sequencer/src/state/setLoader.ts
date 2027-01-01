@@ -193,6 +193,7 @@ export async function loadSeqsetFile(
     pendingSong: null,
     tailOutBarsRemaining: 0,
     tailOutBars: parsed.tailOutBars,
+    autoAdvance: parsed.autoAdvance,
   });
   return { ok: true, missing };
 }

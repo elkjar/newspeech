@@ -663,6 +663,12 @@ export interface Performance {
   // How many bars of tail-out gap to insert before snapping to a queued
   // song. 0 = atomic swap on next bar boundary (same as scene swap).
   tailOutBars: number;
+  // Walk the set: when a written song (song mode) reaches its end, go on to
+  // the next filled slot by itself, after the tail-out. A looping song then
+  // plays one pass; the last song ends or loops as authored. Off = every
+  // song stays until the player picks another (the default, and how a set
+  // behaved before 0.32.0). Saved in the .seqset.
+  autoAdvance?: boolean;
 }
 
 export const DEFAULT_PERFORMANCE: Performance = {
@@ -1224,6 +1230,11 @@ export interface SequencerState {
   commitPendingSong: (atGlobalStep: number) => void;
   tickPerformanceTailOut: () => void;
   setPerformanceTailOutBars: (bars: number) => void;
+  setPerformanceAutoAdvance: (on: boolean) => void;
+  // The set's own advance at a song's end: queue the swap behind the
+  // tail-out like loadSong, but without saving the outgoing song's live
+  // state into its slot (a run-through must not bake drift into the songs).
+  queueSongAuto: (i: number) => void;
   setPerformanceName: (name: string) => void;
   setSongName: (i: number, name: string) => void;
   importSong: (song: Song, path?: string | null) => number | null;
@@ -3277,6 +3288,20 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       };
     });
   },
+  setPerformanceAutoAdvance: (on) =>
+    set((state) => ({ performance: { ...state.performance, autoAdvance: on } })),
+  queueSongAuto: (i) =>
+    set((state) => {
+      if (i < 0 || i >= PERFORMANCE_SLOT_COUNT || !state.performance.songs[i]) return {};
+      if (state.performance.pendingSong !== null) return {};
+      return {
+        performance: {
+          ...state.performance,
+          pendingSong: i,
+          tailOutBarsRemaining: Math.max(0, state.performance.tailOutBars),
+        },
+      };
+    }),
   setPerformanceTailOutBars: (bars) =>
     set((state) => ({
       performance: {
