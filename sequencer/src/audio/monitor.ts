@@ -16,11 +16,13 @@
 // long as you hold it, matching the tie it records. Section is SECTION_NONE
 // so the live monitor never bleeds into recording stems.
 
-import { triggerSample, releaseNote } from './nativeEngine';
+import { triggerSample, releaseNote, releaseTrack } from './nativeEngine';
 import { engineNow } from './engineClock';
 import { samplePlayer } from './samplePlayer';
-import { resolveVoiceEnvelope } from '../instruments/voiceEditsStore';
+import { resolveVoiceEnvelope, voiceIsEndless } from '../instruments/voiceEditsStore';
+import { midiNoteEnded, midiNoteStarted } from './trackActivity';
 import {
+  endTrackMidiNotes,
   resolveDeviceId,
   sendMIDINote,
   sendMIDINoteOn,
@@ -29,7 +31,7 @@ import {
 } from './midiOut';
 import { useSequencerStore, type Track } from '../state/store';
 
-// Scheduled on/off window for instrument-row (external MIDI) drum hits.
+// How long a drum hit is held: instrument rows (external MIDI), and endless voices.
 const MONITOR_HOLD_SECS = 0.25;
 // Native sustain ceiling — a safety net for a missed note-off (stuck key /
 // dropped MIDI). The note-off normally releases the voice well before this;
@@ -42,11 +44,46 @@ const MONITOR_MAX_HOLD_SECS = 30;
 // close exactly that note on exactly that port. Module-level: a key release can
 // land many ticks after the press, and across pattern swaps.
 interface HeldMidiMonitor {
+  trackId: string;
   deviceId: string;
   channel: number;
   note: number;
 }
 const heldMidiMonitors = new Map<number, HeldMidiMonitor>();
+
+function openMidiMonitor(noteId: number, held: HeldMidiMonitor, velocity: number): void {
+  sendMIDINoteOn(held.deviceId, held.channel, held.note, velocity);
+  heldMidiMonitors.set(noteId, held);
+  midiNoteStarted(held.trackId);
+}
+
+function closeMidiMonitor(noteId: number, held: HeldMidiMonitor): void {
+  heldMidiMonitors.delete(noteId);
+  sendMIDINoteOff(held.deviceId, held.channel, held.note);
+  midiNoteEnded(held.trackId);
+}
+
+// The envelope a live note plays with. An endless voice without one of its own
+// gets the sequencer's short synthetic one, so a note whose end never arrives
+// stops at MONITOR_MAX_HOLD_SECS instead of running forever.
+function liveEnvelope(voice: string) {
+  return (
+    resolveVoiceEnvelope(voice) ??
+    (voiceIsEndless(voice)
+      ? { attack: 0.003, decay: undefined, sustain: undefined, release: 0.05 }
+      : undefined)
+  );
+}
+
+// Silence one track: everything it has sounding, here and on its synth. The
+// pattern goes on, so its next step plays.
+export function silenceTrack(trackId: string): void {
+  for (const [id, held] of [...heldMidiMonitors]) {
+    if (held.trackId === trackId) closeMidiMonitor(id, held);
+  }
+  endTrackMidiNotes(trackId);
+  void releaseTrack(trackId);
+}
 
 // Resolve the MIDI output port an instrument row sends to: its own portName,
 // else the rig-wide default device. Null if neither resolves (no port → no
@@ -80,13 +117,12 @@ export function monitorNote(
     const deviceId = instrumentDevice(track);
     if (!deviceId) return;
     const note = track.midi.note !== null ? track.midi.note : soundingMidi;
-    sendMIDINoteOn(deviceId, track.midi.channel, note, velocity);
-    heldMidiMonitors.set(noteId, { deviceId, channel: track.midi.channel, note });
+    openMidiMonitor(noteId, { trackId: track.id, deviceId, channel: track.midi.channel, note }, velocity);
     return;
   }
   if (track.source.kind !== 'voice') return;
   const voice = track.source.id;
-  const env = resolveVoiceEnvelope(voice);
+  const env = liveEnvelope(voice);
 
   const pick = samplePlayer.pickNativeSample(voice, soundingMidi, track.id);
   if (!pick) return;
@@ -156,14 +192,13 @@ export function monitorChord(
     if (!deviceId) return;
     intervals.forEach((interval, i) => {
       const note = track.midi.note !== null ? track.midi.note : rootMidi + interval;
-      sendMIDINoteOn(deviceId, track.midi.channel, note, velocity);
-      heldMidiMonitors.set(noteIds[i], { deviceId, channel: track.midi.channel, note });
+      openMidiMonitor(noteIds[i], { trackId: track.id, deviceId, channel: track.midi.channel, note }, velocity);
     });
     return;
   }
   if (track.source.kind !== 'voice') return;
   const voice = track.source.id;
-  const env = resolveVoiceEnvelope(voice);
+  const env = liveEnvelope(voice);
 
   const out = track.output;
   const pan = ((track.pan ?? 0.5) - 0.5) * 2;
@@ -236,6 +271,7 @@ export function monitorDrum(track: Track, velocity: number): void {
       velocity,
       engineNow(),
       MONITOR_HOLD_SECS,
+      track.id,
     );
     return;
   }
@@ -244,6 +280,7 @@ export function monitorDrum(track: Track, velocity: number): void {
 
   const pick = samplePlayer.pickNativeSample(voice, undefined, track.id);
   if (!pick) return;
+  const endless = voiceIsEndless(voice) ? liveEnvelope(voice) : undefined;
   const out = track.output;
   const pan = ((track.pan ?? 0.5) - 0.5) * 2;
   void triggerSample(pick.path, {
@@ -257,6 +294,14 @@ export function monitorDrum(track: Track, velocity: number): void {
     monophonic: track.monophonic === true,
     chokeGroup: pick.chokeGroup ?? undefined,
     section: 0, // SECTION_NONE — auditions stay out of recording stems
+    // A hit has no release to end an endless voice, so that gets a short gate.
+    ...(endless && {
+      envelopeAttack: endless.attack,
+      envelopeDecay: endless.decay,
+      envelopeSustain: endless.sustain,
+      envelopeRelease: endless.release,
+      envelopeHold: MONITOR_HOLD_SECS,
+    }),
     start: pick.start,
     end: pick.end,
     loopMode: pick.loop,
@@ -280,8 +325,7 @@ export function monitorRelease(track: Track, noteId: number): void {
   // Instrument rows: close the live note we opened on note-on.
   const held = heldMidiMonitors.get(noteId);
   if (held) {
-    heldMidiMonitors.delete(noteId);
-    sendMIDINoteOff(held.deviceId, held.channel, held.note);
+    closeMidiMonitor(noteId, held);
     return;
   }
   if (track.source.kind !== 'voice') return;

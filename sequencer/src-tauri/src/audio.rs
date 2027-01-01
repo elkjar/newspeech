@@ -857,6 +857,55 @@ fn track_params_registry() -> &'static Mutex<HashMap<String, Arc<TrackParams>>> 
   TRACK_PARAMS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+// Voices each bus slot has running, as of the audio thread's last block: which
+// tracks are sounding, for the ring around their record buttons.
+static TRACK_VOICES: [AtomicU32; MAX_BUSES] = [const { AtomicU32::new(0) }; MAX_BUSES];
+
+// Highest peak on each bus since the rings last asked (f32 bits), after the
+// channel strip and before the sends, so a track sent fully to the effects
+// still shows.
+static TRACK_PEAKS: [AtomicU32; MAX_BUSES] = [const { AtomicU32::new(0) }; MAX_BUSES];
+
+// The level ring around each track's record button. Jumps up with a peak and
+// falls steadily, so a short hit is still seen at 30 frames a second.
+pub const RING_FLOOR_DB: f32 = -60.0;
+const RING_FALL_DB: f32 = 2.5; // per frame, about 75 dB a second
+
+fn ring_level(prev_db: f32, peak: f32) -> f32 {
+  let db = 20.0 * peak.max(1e-6).log10();
+  db.max(prev_db - RING_FALL_DB).clamp(RING_FLOOR_DB, 12.0)
+}
+
+pub struct TrackRings {
+  db: [f32; MAX_BUSES],
+}
+
+impl TrackRings {
+  pub fn new() -> Self {
+    Self { db: [RING_FLOOR_DB; MAX_BUSES] }
+  }
+
+  // (track id, level in dB) for every track with a voice running or a level
+  // still falling. A running voice is listed however quiet it is.
+  pub fn frame(&mut self) -> Vec<(String, f32)> {
+    for (db, peak) in self.db.iter_mut().zip(&TRACK_PEAKS) {
+      *db = ring_level(*db, f32::from_bits(peak.swap(0, Ordering::Relaxed)));
+    }
+    let Ok(reg) = track_params_registry().lock() else {
+      return Vec::new();
+    };
+    reg
+      .iter()
+      .filter(|(_, tp)| (1..=MAX_BUSES).contains(&(tp.bus_slot as usize)))
+      .filter_map(|(id, tp)| {
+        let slot = tp.bus_slot as usize - 1;
+        let running = TRACK_VOICES[slot].load(Ordering::Relaxed) > 0;
+        (running || self.db[slot] > RING_FLOOR_DB).then(|| (id.clone(), self.db[slot]))
+      })
+      .collect()
+  }
+}
+
 fn get_or_create_track_params(track_id: &str) -> Arc<TrackParams> {
   let mut reg = track_params_registry().lock().expect("track params lock");
   // Entries are never removed, so the registry size is the slot counter.
@@ -5960,6 +6009,11 @@ enum MixerCommand {
     note_id: u64,
     fade_frames: u32,
   },
+  // Release every voice a track has running, by its bus slot.
+  ReleaseTrack {
+    bus_slot: u8,
+    fade_frames: u32,
+  },
   // Live re-pitch of a tagged, in-flight voice. Multiplies the matched
   // voice's playback `rate` by `ratio` (= 2^(semitones/12), computed JS-side
   // from the tracked old→new MIDI of that chord tone). Used by the voicing
@@ -7382,6 +7436,26 @@ impl AudioEngine {
     Ok(())
   }
 
+  // Fade out everything one track has sounding.
+  pub fn release_track(&self, track_id: &str) -> Result<(), String> {
+    let bus_slot = get_or_create_track_params(track_id).bus_slot;
+    if bus_slot == 0 {
+      return Ok(());
+    }
+    let sr = self.state.sample_rate.load(Ordering::Acquire);
+    let fade_frames = (0.08 * sr as f32).max(1.0) as u32;
+    let mut guard = self
+      .state
+      .trigger_producer
+      .lock()
+      .map_err(|e| format!("producer lock: {}", e))?;
+    guard
+      .as_mut()
+      .ok_or_else(|| "audio device not open".to_string())?
+      .try_push(MixerCommand::ReleaseTrack { bus_slot, fade_frames })
+      .map_err(|_| "trigger queue full".to_string())
+  }
+
   // Live re-pitch of a tagged voice (see MixerCommand::RepitchNote). `ratio`
   // is the playback-rate multiplier (2^(semitones/12)). No-op if the device
   // is closed or the voice has already ended.
@@ -8689,6 +8763,17 @@ fn build_stream(
                   if !v.active || v.note_id != note_id || v.release_remaining > 0 {
                     continue;
                   }
+                  v.release_remaining = fade_frames;
+                  v.release_total = fade_frames;
+                }
+              }
+            }
+            MixerCommand::ReleaseTrack { bus_slot, fade_frames } => {
+              for v in voices.iter_mut() {
+                let ours = v.track_params.as_ref().is_some_and(|tp| tp.bus_slot == bus_slot);
+                // (one already fading slower than this is sped up)
+                let sooner = v.release_remaining == 0 || v.release_remaining > fade_frames;
+                if v.active && ours && sooner {
                   v.release_remaining = fade_frames;
                   v.release_total = fade_frames;
                 }
@@ -10153,6 +10238,17 @@ fn build_stream(
           }
         }
 
+        let mut track_voices = [0u32; MAX_BUSES];
+        for v in voices.iter().filter(|v| v.active) {
+          let slot = v.track_params.as_ref().map_or(0, |tp| tp.bus_slot as usize);
+          if (1..=MAX_BUSES).contains(&slot) {
+            track_voices[slot - 1] += 1;
+          }
+        }
+        for (shared, n) in TRACK_VOICES.iter().zip(track_voices) {
+          shared.store(n, Ordering::Relaxed);
+        }
+
         // 3b) Channel-strip buses. Each touched bus feeds exactly what its
         // voices used to feed one by one: section tap (post-pan, pre-send),
         // stem tap (× dry_scale), mangler (× fx_send crossfade), reverb and
@@ -10216,6 +10312,11 @@ fn build_stream(
             }
             an_written = true;
           }
+          let peak = bus_l[slot][..frames]
+            .iter()
+            .chain(&bus_r[slot][..frames])
+            .fold(0.0f32, |p, s| p.max(s.abs()));
+          TRACK_PEAKS[slot].fetch_max(peak.to_bits(), Ordering::Relaxed);
           let dry_scale = 1.0 - m.fx_send;
           let needed_channels = if m.out_stereo { 2 } else { 1 };
           let in_range = m.out_first.saturating_add(needed_channels) <= n_ch;
@@ -11663,6 +11764,11 @@ pub fn audio_release_note(note_id: u64, fade_secs: Option<f32>) -> Result<(), St
   engine().release_note(note_id, fade_secs.unwrap_or(0.0))
 }
 
+#[tauri::command]
+pub fn audio_release_track(track_id: String) -> Result<(), String> {
+  engine().release_track(&track_id)
+}
+
 // Editor playhead. The instrument editor sets the note_id of its preview
 // voice so the audio thread publishes that voice's read position; clearing
 // (note_id 0) also resets the published position to "none" (-1).
@@ -12391,6 +12497,15 @@ mod safety_limiter_tests {
       f += n;
     }
     out
+  }
+
+  #[test]
+  fn ring_jumps_up_and_falls_to_the_floor() {
+    let hit = ring_level(RING_FLOOR_DB, 0.5);
+    assert!((hit + 6.02).abs() < 0.01);
+    assert_eq!(ring_level(hit, 0.0), hit - RING_FALL_DB);
+    assert_eq!(ring_level(RING_FLOOR_DB, 0.0), RING_FLOOR_DB);
+    assert!(ring_level(hit, f32::INFINITY).is_finite());
   }
 
   #[test]

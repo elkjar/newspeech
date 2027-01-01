@@ -18,9 +18,7 @@ import { samplePlayer } from '../audio/samplePlayer';
 import { voiceRole } from '../audio/voices';
 import {
   resolveVoiceEnvelope,
-  voiceTrim,
-  voiceGranular,
-  voiceWavetable,
+  voiceIsEndless,
 } from '../instruments/voiceEditsStore';
 import {
   triggerSample,
@@ -263,6 +261,7 @@ export function installDispatcher(): () => void {
               ev.velocity,
               ev.when,
               ev.durationS,
+              ev.trackId,
             );
           }
           break;
@@ -443,13 +442,7 @@ export function installDispatcher(): () => void {
             // grain loop on every hit, stacking two voices a bar until the
             // whole mix was a wall that only a stream reopen cleared
             // (black-eyes.seq, 2026-09-08). Same rule, same gate.
-            const loopCode = voiceTrim(ev.voice).loop;
-            const isContinuousLoop =
-              loopCode === 1 ||
-              loopCode === 2 ||
-              loopCode === 3 ||
-              voiceGranular(ev.voice).on ||
-              voiceWavetable(ev.voice).on;
+            const isContinuousLoop = voiceIsEndless(ev.voice);
             // A chop punch replaces the envelope wholesale — snappy
             // synthetic gate on EVERY masked voice (drums included),
             // holding for the slot's fraction of the step.

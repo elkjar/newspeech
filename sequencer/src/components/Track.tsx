@@ -22,6 +22,8 @@ import { GLOBAL_TRACK_ID } from '../audio/lfo';
 import { computeThinMul, computeFillProb } from '../audio/macros';
 import { useLFOValue } from '../hooks/useLFOValue';
 import { useRoutedLFOs } from '../hooks/useRoutedLFOs';
+import { RecordRing } from './RecordRing';
+import { silenceTrack } from '../audio/monitor';
 
 const STEP_GAP = 6;
 const STEP_SIZE = 36;
@@ -230,29 +232,30 @@ export function Track({ trackId, trackIndex }: { trackId: string; trackIndex: nu
         </div>
         {/* Record arm. Monitoring is covered by the Launchpad keyboard page
             (tracks the selected step) and by arming while stopped, so the old
-            monitor-only toggle that used to sit beside this was removed. */}
+            monitor-only toggle that used to sit beside this was removed.
+            The ring is the track's level (solid for MIDI out). */}
         <button
           type="button"
-          onClick={() => setTrackInputArmed(track.id, !track.inputArmed)}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey) {
+              silenceTrack(track.id);
+              return;
+            }
+            setTrackInputArmed(track.id, !track.inputArmed);
+          }}
           style={{ width: STEP_SIZE, height: STEP_SIZE }}
           className="flex items-center justify-center bg-transparent transition-colors group"
-          title={
+          title={`${
             !midiRecInputPort
               ? 'pick a midi input port in the MIDI bar to record'
               : track.inputArmed
                 ? 'armed for midi recording — click to disarm'
                 : 'click to arm for midi recording (overdub on the current step)'
-          }
+          }. ring = level (solid for midi out), cmd/ctrl-click to silence`}
           aria-pressed={!!track.inputArmed}
           aria-label="record arm"
         >
-          <span
-            className={
-              track.inputArmed
-                ? 'w-3 h-3 rounded-full bg-white'
-                : 'w-3 h-3 rounded-full border border-white/30 group-hover:border-white/70 transition-colors'
-            }
-          />
+          <RecordRing trackId={track.id} armed={!!track.inputArmed} />
         </button>
         {(['gain', 'pan', 'filterCutoff', 'filterResonance', 'fxSend', 'mutation'] as const).map((knob) => (
           <TrackKnob

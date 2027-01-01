@@ -184,13 +184,16 @@ export function tryRecordNote(msg: MidiMessage): boolean {
   // so the matching note-off can release THIS voice (sustains until then). The
   // note is consumed (return true below) regardless, so the device's note-ons
   // never also fire a CC/note binding.
-  // A key struck again while the pedal holds it: end the first one, as a piano
-  // does, instead of stacking voices.
+  // A note struck again while the pedal holds it, or before its note-off (two
+  // Telex parts on one channel send two note-ons and one note-off): end the
+  // first one, as a piano does. Its voice has no other way to end.
   const key = noteKey(msg);
-  const restruck = pedalled.get(key);
-  if (restruck) {
-    pedalled.delete(key);
-    letGo(restruck);
+  for (const held of [pedalled, heldNotes]) {
+    const restruck = held.get(key);
+    if (restruck) {
+      held.delete(key);
+      letGo(restruck);
+    }
   }
   // The pedal may have gone down while another track was the target.
   if (pedal > 0 && !byChannel) monitorSustain(target, pedal);
@@ -203,8 +206,6 @@ export function tryRecordNote(msg: MidiMessage): boolean {
   // → author it. The returned overdub (if any) lets note-off finalize the GATE.
   const overdub = writeRecordedNote(target, snapped, msg.value / 127, resolved.writeIndex);
 
-  // Re-pressing a still-held note just resets the anchor (its old monitor
-  // voice, if monophonic, was already choked by this trigger).
   heldNotes.set(key, { trackId: target.id, noteId, byChannel, overdub });
 
   return true;

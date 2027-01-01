@@ -391,6 +391,7 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_trigger_sample,
       audio::audio_trigger_batch,
       audio::audio_release_note,
+      audio::audio_release_track,
       audio::audio_repitch_note,
       audio::audio_set_monitor_voice,
       audio::audio_monitor_playhead,
@@ -503,8 +504,21 @@ pub fn lock_content_aspect(window: &tauri::WebviewWindow, w: f64, h: f64) {
 pub fn spawn_level_emitter(app_handle: tauri::AppHandle) {
   use tauri::Emitter;
   let mut strip_analyser = audio::StripAnalyser::new();
+  let mut rings = audio::TrackRings::new();
+  let mut rings_lit = false;
+  let mut ticks = 0u32;
   std::thread::spawn(move || loop {
     std::thread::sleep(std::time::Duration::from_millis(33));
+    // Each sounding track's level. Nothing sounding is sent once, then once a
+    // second for a page that has just loaded.
+    let now = rings.frame();
+    ticks = ticks.wrapping_add(1);
+    if !now.is_empty() || rings_lit || ticks % 30 == 0 {
+      if let Err(e) = app_handle.emit("audio:voices", &now) {
+        log::warn!("[audio:voices emit] {}", e);
+      }
+      rings_lit = !now.is_empty();
+    }
     // Channel-strip spectrum — only while the eq tab has the analyser on.
     if audio::strip_analyser_on() {
       if let Err(e) = app_handle.emit("audio:strip-spectrum", strip_analyser.frame()) {

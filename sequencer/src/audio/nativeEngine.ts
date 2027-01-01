@@ -678,6 +678,11 @@ export async function releaseNote(noteId: number, fadeSecs?: number): Promise<vo
   });
 }
 
+// Fade out every voice one track has sounding.
+export async function releaseTrack(trackId: string): Promise<void> {
+  await invoke<void>('audio_release_track', { trackId });
+}
+
 // Instrument-editor playhead. Tell the engine which preview voice (by
 // noteId) to publish a read position for; pass 0 to stop publishing.
 export async function setMonitorVoice(noteId: number): Promise<void> {

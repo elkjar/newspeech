@@ -1,6 +1,7 @@
 // MIDI output — Tauri-only (midir-backed Rust bridge). The app is native-only;
 // the old Web MIDI (navigator.requestMIDIAccess) backend was removed 2026-07-06.
 
+import { midiNoteEnded, midiNoteStarted } from './trackActivity';
 import { engineTimeToPerfMs } from './engineClock';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -113,32 +114,37 @@ function tauriSend(portName: string, bytes: number[], atMs = performance.now()) 
 // free-running and must survive stops.
 const pendingNoteTimers = new Set<number>();
 
-function scheduleTauri(
-  portName: string,
-  bytes: number[],
-  whenPerfMs: number,
-  cancelable = false
-) {
-  const delay = Math.max(0, whenPerfMs - performance.now());
+// Run a note event at a performance.now() time: at once when that has passed
+// (null), else on a timer a stop can cancel.
+function atPerfMs(fn: () => void, whenPerfMs: number): number | null {
+  const delay = whenPerfMs - performance.now();
   if (delay <= 0) {
-    tauriSend(portName, bytes, whenPerfMs);
-  } else if (cancelable) {
-    const id = window.setTimeout(() => {
-      pendingNoteTimers.delete(id);
-      tauriSend(portName, bytes, whenPerfMs);
-    }, delay);
-    pendingNoteTimers.add(id);
-  } else {
-    window.setTimeout(() => tauriSend(portName, bytes, whenPerfMs), delay);
+    fn();
+    return null;
   }
+  const id = window.setTimeout(() => {
+    pendingNoteTimers.delete(id);
+    fn();
+  }, delay);
+  pendingNoteTimers.add(id);
+  return id;
 }
 
 // Cancel every scheduled (not-yet-sent) note-on/off. Called from the transport
-// stop path and midiPanic — the panic's all-notes-off only silences notes that
-// already STARTED; this stops the queued ones from starting at all.
+// stop path and midiPanic. Queued notes never start; notes already on get their
+// note-off now, since some gear ignores the panic's all-notes-off.
 export function cancelScheduledMidi(): void {
   for (const id of pendingNoteTimers) window.clearTimeout(id);
   pendingNoteTimers.clear();
+  for (const end of [...soundingNotes.keys()]) end();
+}
+
+// Sequenced notes that are on: what ends each one, and the track it is from.
+const soundingNotes = new Map<() => void, string | undefined>();
+
+// End the sequenced notes one track has on.
+export function endTrackMidiNotes(trackId: string): void {
+  for (const [end, id] of [...soundingNotes]) if (id === trackId) end();
 }
 
 export function sendMIDINote(
@@ -147,15 +153,33 @@ export function sendMIDINote(
   note: number,
   velocity: number,
   when: number,
-  durationS: number
+  durationS: number,
+  trackId?: string
 ) {
   const ch = ((channel | 0) & 0x0f);
   const n = Math.max(0, Math.min(127, note | 0));
   const v = Math.max(1, Math.min(127, Math.round(velocity * 127)));
   const onMs = audioToPerfMs(when);
   const offMs = audioToPerfMs(when + Math.max(0.02, durationS));
-  scheduleTauri(deviceId, [NOTE_ON | ch, n, v], onMs, true);
-  scheduleTauri(deviceId, [NOTE_OFF | ch, n, 0], offMs, true);
+  let offTimer: number | null = null;
+  const start = () => {
+    soundingNotes.set(end, trackId);
+    if (trackId) midiNoteStarted(trackId);
+    tauriSend(deviceId, [NOTE_ON | ch, n, v], onMs);
+  };
+  const end = () => {
+    if (!soundingNotes.delete(end)) return;
+    if (offTimer !== null) {
+      window.clearTimeout(offTimer);
+      pendingNoteTimers.delete(offTimer);
+    }
+    tauriSend(deviceId, [NOTE_OFF | ch, n, 0], Math.min(offMs, performance.now()));
+    if (trackId) midiNoteEnded(trackId);
+  };
+  atPerfMs(start, onMs);
+  // Set now, not when the note starts: a note-off due at the same moment as the
+  // next step's note-on has to go out first.
+  offTimer = atPerfMs(end, offMs);
 }
 
 // Immediate note-on / note-off pair for LIVE play (keyboard monitor). Unlike

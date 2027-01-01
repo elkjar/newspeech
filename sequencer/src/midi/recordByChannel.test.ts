@@ -21,9 +21,9 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 vi.mock('../audio/scheduler', () => ({ scheduler: {} }));
 vi.mock('../audio/engineClock', () => ({ engineNow: () => 0, engineTimeToPerfMs: (n: number) => n }));
-vi.mock('../audio/nativeEngine', () => ({ triggerSample: vi.fn(), releaseNote: vi.fn() }));
+vi.mock('../audio/nativeEngine', () => ({ triggerSample: vi.fn(), releaseNote: vi.fn(), releaseTrack: vi.fn() }));
 vi.mock('../audio/samplePlayer', () => ({ samplePlayer: {} }));
-vi.mock('../instruments/voiceEditsStore', () => ({ resolveVoiceEnvelope: () => null }));
+vi.mock('../instruments/voiceEditsStore', () => ({ resolveVoiceEnvelope: () => null, voiceIsEndless: () => false }));
 vi.mock('../audio/scale', () => ({ snapToScale: (n: number) => n, scaleDegreeOf: () => 0 }));
 
 const rec = await import('./recordInput');

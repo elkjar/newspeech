@@ -653,6 +653,17 @@ export function voiceDelaySend(voiceId: string): number {
 // Sample window + loop, resolved for the audio path. start/end are 0..1
 // fractions of the sample; loop is the native loop_mode code. Defaults
 // (0 / 1 / off) make the trigger behave exactly as an untrimmed one-shot.
+// A voice with no end of its own (a continuous loop, granular or wavetable): it
+// runs until something stops it, so every trigger needs an envelope. `rev` and
+// `off` play through once.
+export function voiceIsEndless(voiceId: string): boolean {
+  const { loop } = voiceTrim(voiceId);
+  return (
+    loop === 1 || loop === 2 || loop === 3 ||
+    voiceGranular(voiceId).on || voiceWavetable(voiceId).on
+  );
+}
+
 export function voiceTrim(voiceId: string): {
   start: number;
   end: number;
