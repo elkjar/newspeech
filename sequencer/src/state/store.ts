@@ -673,6 +673,9 @@ export const PERFORMANCE_SLOT_COUNT = 8;
 
 export interface Performance {
   name?: string;
+  // The .seqset this was opened from or last saved to: where "save set" writes.
+  // Session only, never in the file. Absent = ask.
+  setPath?: string | null;
   songs: (Song | null)[];
   // Slot-aligned .seq file references (2026-07-06). A `.seqset` stores ONLY
   // these paths — songs resolve fresh from disk at set load, so editing a
@@ -2034,6 +2037,7 @@ export const useSequencerStore = create<SequencerState>((set) => ({
       },
       performance: {
         ...state.performance,
+        setPath: null,
         songs: Array.from({ length: PERFORMANCE_SLOT_COUNT }, () => null),
         songPaths: Array.from({ length: PERFORMANCE_SLOT_COUNT }, () => null),
         activeSong: null,
@@ -3365,7 +3369,10 @@ export const useSequencerStore = create<SequencerState>((set) => ({
   importSong: (song, path): number | null => {
     let idx: number | null = null;
     set((s) => {
-      const found = s.performance.songs.findIndex((x) => x === null);
+      // A slot whose file is missing still holds its reference: use it last.
+      const { songs: all, songPaths: paths } = s.performance;
+      let found = all.findIndex((x, i) => x === null && !paths[i]);
+      if (found === -1) found = all.findIndex((x) => x === null);
       if (found === -1) return {};
       idx = found;
       const songs = s.performance.songs.slice();

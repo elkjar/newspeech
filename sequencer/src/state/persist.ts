@@ -734,8 +734,9 @@ export function exportPerformance(setPath: string): string {
   const songRefs: (SeqsetSongRef | null)[] = s.performance.songs.map(
     (song, i) => {
       const path = s.performance.songPaths[i];
-      if (!song || !path) return null;
-      return { path, rel: relativePath(setDir, path), name: song.name };
+      if (!path) return null;
+      // No song = its file wasn't found when the set opened. Keep the reference.
+      return { path, rel: relativePath(setDir, path), name: song?.name };
     },
   );
   const data: PersistedSeqset = {

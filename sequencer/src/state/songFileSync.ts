@@ -73,20 +73,21 @@ export async function ensureWorkingSongSaved(): Promise<string | null> {
 
 let unsubscribe: (() => void) | null = null;
 
-// Rebind the working document when the active song changes. applySong
-// unbinds (docPath null) as it swaps; this subscriber immediately rebinds
-// to the incoming slot's referenced .seq. Baseline is a fresh export —
+// Rebind the working document on every song load. applySong unbinds (docPath
+// null) as it swaps; this subscriber immediately rebinds to the incoming
+// slot's referenced .seq. Keyed on songSwaps, not on activeSong changing:
+// opening a set puts the performance (activeSong included) in place before its
+// song loads, so the song it opens on never looked like a change and stayed
+// unbound. Reordering slots changes activeSong without a load; the binding and
+// its unsaved edits stay as they are. Baseline is a fresh export —
 // dirty starts false at the swap and tracks edits made from there. A
 // slot with no file reference (legacy set not yet re-saved) stays
 // unbound: Cmd+S runs save-as, and the dialog's set-save extracts it.
 export function installSongDocBinding(): void {
   if (unsubscribe) return;
   unsubscribe = useSequencerStore.subscribe((state, prev) => {
-    if (state.performance.activeSong === prev.performance.activeSong) return;
+    if (state.songSwaps === prev.songSwaps) return;
     const i = state.performance.activeSong;
-    // null isn't a swap — it's clearSong on the active slot or a reset that
-    // manages its own binding (initProject). The working state is still
-    // the same song; leave its document alone.
     if (i === null) return;
     const path = state.performance.songPaths[i] ?? null;
     setDocument(path, path ? exportProject() : null);

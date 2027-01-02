@@ -173,6 +173,9 @@ export async function loadSeqsetFile(
     }
     // Keep the reference either way — a temporarily-missing file (e.g.
     // un-synced folder) must survive a load→save round trip.
+    // Beside the set is the better guess at where it will turn up: the absolute
+    // path may be another machine's.
+    if (songText === null && ref.rel) resolvedPath = resolveRelativePath(setDir, ref.rel);
     songPaths[i] = resolvedPath;
     if (songText === null) {
       missing.push(ref.path.split('/').pop() ?? ref.path);
@@ -187,6 +190,7 @@ export async function loadSeqsetFile(
   }
   replacePerformance({
     name: parsed.name,
+    setPath,
     songs,
     songPaths,
     activeSong: parsed.activeSong !== null && songs[parsed.activeSong] ? parsed.activeSong : null,

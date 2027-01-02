@@ -6,16 +6,13 @@ import {
   type Song,
 } from '../state/store';
 import {
-  exportPerformance,
-  filenameSlug,
   parseSongFromSeq,
-  songToSeqText,
   songNameFromFilename,
-  dirOf,
 } from '../state/persist';
 import { ensureWorkingSongSaved, switchToSong } from '../state/songFileSync';
 import { NOTE_NAMES } from '../audio/scale';
 import { loadSeqsetFile } from '../state/setLoader';
+import { saveSet, SEQSET_FILTER } from '../state/setSave';
 import {
   FullScreenDialog,
   DialogColumns,
@@ -45,25 +42,10 @@ type PerformanceDialogProps = {
 // .seqcomp accepted on import for back-compat with the short-lived
 // 2026-05-24 intermediate naming; save always writes .seq going forward.
 const SONG_FILTER = [{ name: 'newspeech song', extensions: ['seq', 'seqcomp', 'json'] }];
-const SEQSET_FILTER = [{ name: 'newspeech performance', extensions: ['seqset', 'json'] }];
 
 function songSummary(s: Song): string {
   const root = NOTE_NAMES[((s.rootNote % 12) + 12) % 12];
   return `${Math.round(s.bpm)} bpm · ${root} ${s.scale}`;
-}
-
-// Derive a song title from an imported .seq file path/name: drop any
-// directory prefix and the known extension. Handles both the Tauri full
-// path (forward + back slashes) and a bare web filename.
-// Existence probe via the read command — no dedicated stat IPC, and at
-// most 8 small .seq reads behind an explicit save gesture.
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await invoke<string>('read_text_file', { path });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function SongSlotRow({
@@ -260,7 +242,9 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
   };
 
   const handleSnapIntoNextEmpty = () => {
-    const idx = performance.songs.findIndex((s) => s === null);
+    // A slot whose file is missing still holds its reference: use it last.
+    let idx = performance.songs.findIndex((s, i) => s === null && !performance.songPaths[i]);
+    if (idx === -1) idx = performance.songs.findIndex((s) => s === null);
     if (idx === -1) return;
     void handleSnapIntoSlot(idx);
   };
@@ -294,70 +278,6 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
     } catch (err) {
       console.error('[performance] import song failed:', err);
       setImportError('import failed — see console');
-    }
-  };
-
-  const handleSavePerformanceAsSeqset = async () => {
-    setImportError(null);
-    const defaultName = `${filenameSlug(performance.name, 'newspeech-set')}.seqset`;
-    try {
-      const { save } = await import('@tauri-apps/plugin-dialog');
-      const { documentDir, join } = await import('@tauri-apps/api/path');
-      let defaultPath: string | undefined;
-      try {
-        defaultPath = await join(await documentDir(), defaultName);
-      } catch {
-        defaultPath = defaultName;
-      }
-      // Location first — legacy embedded slots extract to .seq files
-      // BESIDE the set, so the folder has to be known before serializing.
-      const picked = await save({ defaultPath, filters: SEQSET_FILTER });
-      if (!picked) return;
-      // The active song IS the live working state — flush it to its .seq
-      // (save-as if unbound) so the set references what's audible now.
-      const st = useSequencerStore.getState();
-      if (
-        st.performance.activeSong !== null &&
-        st.performance.songs[st.performance.activeSong]
-      ) {
-        const songPath = await ensureWorkingSongSaved();
-        if (!songPath) return;
-        setSongPath(st.performance.activeSong, songPath);
-      }
-      // Extract path-less slots (embedded songs from a legacy .seqset, or
-      // pre-reference sessions) into real files — one save fully migrates.
-      const setDir = dirOf(picked);
-      const perf = useSequencerStore.getState().performance;
-      const extracted: string[] = [];
-      for (let i = 0; i < PERFORMANCE_SLOT_COUNT; i++) {
-        const song = perf.songs[i];
-        if (!song || perf.songPaths[i]) continue;
-        const base = filenameSlug(song.name, `song-${i + 1}`);
-        let path = `${setDir}/${base}.seq`;
-        for (let n = 2; (await fileExists(path)); n++) {
-          path = `${setDir}/${base}-${n}.seq`;
-        }
-        await invoke('save_text_file', { path, contents: songToSeqText(song) });
-        setSongPath(i, path);
-        extracted.push(path.split('/').pop() ?? path);
-      }
-      await invoke('save_text_file', {
-        path: picked,
-        contents: exportPerformance(picked),
-      });
-      useSequencerStore.getState().pushToast({
-        kind: 'success',
-        text: extracted.length
-          ? `set saved · extracted ${extracted.join(' · ')}`
-          : 'set saved',
-        revealPath: setDir,
-      });
-    } catch (err) {
-      console.error('[performance] save seqset failed:', err);
-      useSequencerStore.getState().pushToast({
-        kind: 'error',
-        text: `set save failed · ${String(err)}`,
-      });
     }
   };
 
@@ -500,8 +420,15 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void handleSavePerformanceAsSeqset()}
-                title="save the whole performance (all songs) as a .seqset file"
+                onClick={(e) => {
+                  setImportError(null);
+                  void saveSet({ as: e.shiftKey });
+                }}
+                title={
+                  performance.setPath
+                    ? `save — overwrite ${performance.setPath} · shift-click: save as…`
+                    : 'save the whole performance (all songs) as a .seqset file'
+                }
                 className={actionClass(true)}
               >
                 save set
