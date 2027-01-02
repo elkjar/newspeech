@@ -20,13 +20,15 @@ import { useSequencerStore, type TrackOutput } from '../state/store';
 
 const COMMON_BUFFER_SIZES = [64, 128, 256, 512, 1024];
 
-// Renders two columns of the settings page: the device and its test tones, then
-// mix routing with `routingExtra` under it.
+// Renders two columns of the settings page: the device and its test tones
+// with `deviceExtra` under them, then mix routing with `routingExtra` under it.
 export function NativeAudioPanel({
   columnClass,
+  deviceExtra,
   routingExtra,
 }: {
   columnClass: string;
+  deviceExtra?: React.ReactNode;
   routingExtra?: React.ReactNode;
 }) {
   const [devices, setDevices] = useState<NativeDeviceInfo[]>([]);
@@ -263,7 +265,6 @@ export function NativeAudioPanel({
 
       <div className="flex flex-col gap-1">
         <div className="text-[11px] uppercase tracking-widest text-white/55">test tone (440 hz)</div>
-        <div className="text-[11px] text-white/55">click a channel number to fire a sine on it — verifies the physical routing on a new interface.</div>
         <div className="flex flex-wrap gap-1 mt-1">
           {Array.from({ length: activeChannels }).map((_, i) => {
             const active = activeToneChannel === i;
@@ -280,7 +281,7 @@ export function NativeAudioPanel({
                       ? 'min-w-[36px] px-2 py-1 text-[11px] uppercase tracking-widest border border-white text-white bg-white/10'
                       : 'min-w-[36px] px-2 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
                 }
-                title={`channel ${i + 1}`}
+                title={`play a sine on channel ${i + 1}, to check the routing`}
               >
                 {i + 1}
               </button>
@@ -288,6 +289,7 @@ export function NativeAudioPanel({
           })}
         </div>
       </div>
+      {deviceExtra}
     </div>
     <div className={columnClass}>
       <MixRoutingSection nativeChannels={activeChannels} isOpen={isOpen} />
@@ -323,13 +325,11 @@ function MixRoutingSection({
   return (
     <div className="flex flex-col gap-2">
       <div className="text-[11px] uppercase tracking-widest text-white/55">mix routing</div>
-      <div className="text-[11px] text-white/55">
-        multi-out OFF folds everything to 1-2. ON honors per-track outputs (in the row settings) + the FX bus channel below.
-      </div>
       <div className="flex items-center gap-3 mt-1">
         <button
           type="button"
           onClick={() => setNativeMix({ multiOut: !mix.multiOut })}
+          title="off: everything goes to 1-2. on: each track's own output (row settings) and the fx output below"
           className={
             mix.multiOut
               ? 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white text-white bg-white/10'

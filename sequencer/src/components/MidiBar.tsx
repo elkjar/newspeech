@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useMidiMapStore } from '../midi/midiMapStore';
 import { useSequencerStore } from '../state/store';
 import { useMIDIOutputs } from '../hooks/useMIDIOutputs';
@@ -53,6 +53,17 @@ function downloadFile(filename: string, content: string): void {
 // Pin every interactive control in the row to the same explicit height
 // so nothing drifts.
 const ROW_HEIGHT = 'h-[28px]';
+
+// On/off switch, the same box as the dropdowns beside it.
+function switchClass(on: boolean): string {
+  return [
+    'inline-flex items-center gap-1.5 px-2 border text-[11px] uppercase tracking-widest whitespace-nowrap select-none transition-colors focus:outline-none',
+    ROW_HEIGHT,
+    on
+      ? 'border-white text-white bg-white/10'
+      : 'border-white/15 text-white/60 hover:text-white hover:border-white',
+  ].join(' ');
+}
 
 function ExportButton() {
   const exportActiveMap = useMidiMapStore((s) => s.exportActiveMap);
@@ -320,14 +331,14 @@ function MidiRecByChannelToggle() {
     <button
       type="button"
       onClick={() => setOn(!on)}
-      className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+      className={switchClass(on)}
       title={
         on
           ? 'on: midi channels 1–8 play melodic tracks 1–8. channels 9–16 play the active track'
           : 'off: every midi channel plays the active track'
       }
     >
-      {on ? '●' : '○'} ch 1–8 → tracks
+      {on ? '●' : '○'} by midi channel
     </button>
   );
 }
@@ -445,23 +456,26 @@ function MidiClockOutSelector() {
   };
 
   const canAddMore = ports.length < outputs.length;
+  // One per line; the empty one is the first pick or the one being added.
+  const slots = ports.length === 0 || adding ? [...ports, ''] : ports;
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {ports.length === 0
-        ? renderSelect(0, '')
-        : ports.map((p, i) => renderSelect(i, p))}
-      {ports.length > 0 && adding && renderSelect(ports.length, '')}
-      {ports.length > 0 && !adding && canAddMore && (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className={`inline-flex items-center px-2 text-[11px] uppercase tracking-widest text-white/45 hover:text-white transition-colors focus:outline-none ${ROW_HEIGHT}`}
-          title="add a second clock destination (e.g. a recorder's record-sync)"
-        >
-          + add output
-        </button>
-      )}
+    <div className="flex flex-col gap-2">
+      {slots.map((p, i) => (
+        <div key={i} className="flex items-center gap-2">
+          {renderSelect(i, p)}
+          {i === slots.length - 1 && p !== '' && canAddMore && (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className={`inline-flex items-center px-2 text-[11px] uppercase tracking-widest whitespace-nowrap text-white/45 hover:text-white transition-colors focus:outline-none ${ROW_HEIGHT}`}
+              title="add another clock destination (e.g. a recorder's record-sync)"
+            >
+              + add output
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -593,36 +607,25 @@ function LaunchpadStatus() {
     });
   }, []);
   useEffect(() => onLaunchpadTiltChange(() => setTilted(isLaunchpadTilted())), []);
-  if (!NATIVE) return null;
   const connected = count > 0;
-  // Two dots = the left/right pair; each lights as its device connects. With
-  // one pad it acts as the left half (steps 1–8).
-  const title = connected
-    ? `launchpad ×${count} ready · ${ports.join(' · ')}`
-    : 'launchpad not detected';
+  // Two pads are the left/right pair; one acts as the left half (steps 1–8).
   return (
-    <div
-      className={[
-        'inline-flex items-center gap-2 px-2 text-[11px] uppercase tracking-widest border transition-colors',
-        ROW_HEIGHT,
-        connected ? 'border-white/40 text-white' : 'border-white/10 text-white/30',
-      ].join(' ')}
-      title={title}
-    >
-      <span className="inline-flex gap-0.5">
-        <span className={count >= 1 ? 'text-white' : 'text-white/30'}>●</span>
-        <span className={count >= 2 ? 'text-white' : 'text-white/30'}>●</span>
-      </span>
-      <span>launchpad</span>
+    <>
       <button
         type="button"
         onClick={() => setLaunchpadTilted(!tilted)}
-        className="text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+        className={switchClass(tilted)}
         title="tilt: play the right pad (or the only pad) turned 90° left, as an instrument"
       >
         {tilted ? '●' : '○'} tilt
       </button>
-    </div>
+      <span
+        className={`text-[11px] uppercase tracking-widest ${connected ? 'text-white' : 'text-white/40'}`}
+        title={connected ? ports.join(' · ') : undefined}
+      >
+        {connected ? `${count} connected` : 'not connected'}
+      </span>
+    </>
   );
 }
 
@@ -737,10 +740,9 @@ function ClockLockDot() {
   );
 }
 
-// As master, the row just picks clock-out destinations. As follower it ALSO
-// picks the clock-in source (+ lock state) — clock-out stays editable because
-// follow mode RELAYS the master's clock to those same destinations (the rig),
-// so the in/out labels disambiguate the two pickers.
+// Master or follow; as follower also the clock-in source (+ lock state). The
+// clock-out row stays editable either way: follow mode relays the master's
+// clock to those same destinations (the rig).
 function ClockRow() {
   const following = useSequencerStore((s) => s.syncSource === 'external');
   const followTransport = useSequencerStore((s) => s.clockFollowTransport);
@@ -757,7 +759,7 @@ function ClockRow() {
           <button
             type="button"
             onClick={() => setFollowTransport(!followTransport)}
-            className="text-[11px] uppercase tracking-widest text-white/70 hover:text-white transition-colors select-none whitespace-nowrap focus:outline-none"
+            className={switchClass(followTransport)}
             title={
               followTransport
                 ? "on: the master's start and stop start and stop sequence"
@@ -766,10 +768,8 @@ function ClockRow() {
           >
             {followTransport ? '●' : '○'} start/stop
           </button>
-          <span className={subLabel}>out</span>
         </>
       )}
-      <MidiClockOutSelector />
     </div>
   );
 }
@@ -847,36 +847,51 @@ function MidiThruRow() {
   );
 }
 
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2">
+      <span
+        className={`w-[88px] shrink-0 inline-flex items-center text-[11px] uppercase tracking-widest opacity-55 ${ROW_HEIGHT}`}
+      >
+        {label}
+      </span>
+      <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">{children}</div>
+    </div>
+  );
+}
+
 export function MidiBar() {
-  const labelCls = 'text-[11px] uppercase tracking-widest opacity-55 w-[64px] shrink-0';
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>in</span>
+      <Row label="in">
         <MidiInDeviceSelector />
+      </Row>
+      <Row label="tracks 1–8">
         <MidiRecByChannelToggle />
-        <LaunchpadStatus />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>out</span>
+      </Row>
+      <Row label="out">
         <MidiOutSelector />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>clock</span>
+      </Row>
+      <Row label="clock">
         <ClockRow />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>thru</span>
+      </Row>
+      <Row label="clock out">
+        <MidiClockOutSelector />
+      </Row>
+      <Row label="thru">
         <MidiThruRow />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>mixer</span>
+      </Row>
+      <Row label="mixer">
         <ExternalMixerRow />
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className={labelCls}>mapping</span>
+      </Row>
+      {NATIVE && (
+        <Row label="launchpad">
+          <LaunchpadStatus />
+        </Row>
+      )}
+      <Row label="mapping">
         <MidiInputCluster />
-      </div>
+      </Row>
     </div>
   );
 }

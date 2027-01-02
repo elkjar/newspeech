@@ -20,7 +20,7 @@ import { MidiBar } from './MidiBar';
 import { InstrumentLibraryPane } from './InstrumentLibraryPane';
 import { SampleLibraryPane } from './SampleLibraryPane';
 import { NativeAudioPanel } from './NativeAudioPanel';
-import { FullScreenDialog, actionClass, toggleClass } from './FullScreenDialog';
+import { FullScreenDialog, actionClass } from './FullScreenDialog';
 import { runUpdateCheck } from '../updater';
 import { useSequencerStore } from '../state/store';
 import pkg from '../../package.json';
@@ -28,8 +28,8 @@ import pkg from '../../package.json';
 const NATIVE = isTauri();
 const APP_VERSION: string = pkg.version;
 
-// App settings, full screen. Three columns on the main page (audio device; mix
-// routing, live and version; midi and folders), and a tab each for the midi
+// App settings, full screen. Three columns on the main page (audio device and
+// folders; mix routing, live and version; midi), and a tab each for the midi
 // and sample instrument libraries.
 
 const TABS = [
@@ -244,15 +244,16 @@ export function SettingsDialog({
       <button
         type="button"
         aria-pressed={liveMasterOff}
+        title="turns the master section off for every song, for bus processing outboard. songs keep their own master settings"
         onClick={() => setLiveMasterOff(!liveMasterOff)}
-        className={`self-start ${toggleClass(liveMasterOff)}`}
+        className={`self-start px-3 py-1 text-[10px] uppercase tracking-widest border transition-colors ${
+          liveMasterOff
+            ? 'border-white text-white bg-white/10'
+            : 'border-white/15 text-white/60 hover:text-white hover:border-white'
+        }`}
       >
-        {liveMasterOff ? '●' : '○'} bypass master processing
+        bypass master processing {liveMasterOff ? '● on' : '○ off'}
       </button>
-      <div className="text-white/55 text-[11px]">
-        turns the master section off for every song, for when bus processing runs
-        outboard after the rack. songs keep their own master settings.
-      </div>
     </Section>
   );
   const version = (
@@ -278,6 +279,49 @@ export function SettingsDialog({
         )}
       </div>
       {updateStatus && <div className="text-white/55 text-[11px]">{updateStatus}</div>}
+    </Section>
+  );
+  const folders = (
+    <Section label="folders">
+      <SettingRow
+        label="recordings"
+        description="where recorded takes are saved"
+        value={recordingsDir ?? '…'}
+        actions={[
+          { label: 'open', onClick: revealRecordings, disabled: !recordingsDir },
+          { label: 'change…', onClick: changeRecordings },
+          ...(isCustomRecordingsDir
+            ? [{ label: 'reset', onClick: resetRecordings }]
+            : []),
+        ]}
+      />
+      <SettingRow
+        label="samples"
+        description="sample packs: type/<name>/sample-<note>.wav"
+        value={userSamplesDir ?? '…'}
+        status={rescanStatus}
+        actions={[
+          { label: 'open', onClick: revealUserSamples, disabled: !userSamplesDir },
+          { label: 'change…', onClick: changeUserSamples },
+          { label: scanning ? 'scanning…' : 'rescan', onClick: runRescan, disabled: scanning || !userSamplesDir },
+          ...(isCustomUserSamplesDir
+            ? [{ label: 'reset', onClick: resetUserSamples }]
+            : []),
+        ]}
+      />
+      <SettingRow
+        label="midi instruments"
+        description="one .midiinstrument file each. two machines can share a folder"
+        value={instrumentsDir ?? '…'}
+        status={instrumentsStatus}
+        actions={[
+          { label: 'open', onClick: revealInstruments, disabled: !instrumentsDir },
+          { label: 'change…', onClick: changeInstruments },
+          ...(isCustomInstrumentsDir
+            ? [{ label: 'reset', onClick: () => void switchInstrumentsDir(null) }]
+            : []),
+        ]}
+      />
     </Section>
   );
   const libraryPage = view !== 'main';
@@ -314,57 +358,19 @@ export function SettingsDialog({
         <div
           className={`h-full grid divide-x divide-white/15 normal-case tracking-normal text-[12px] ${NATIVE ? 'grid-cols-3' : 'grid-cols-2'}`}
         >
-          {NATIVE && <NativeAudioPanel columnClass={COLUMN} routingExtra={<>{live}{version}</>} />}
+          {NATIVE && (
+            <NativeAudioPanel
+              columnClass={COLUMN}
+              deviceExtra={folders}
+              routingExtra={<>{live}{version}</>}
+            />
+          )}
           {!NATIVE && <div className={COLUMN}>{live}{version}</div>}
 
           <div className={COLUMN}>
             <Section label="midi">
               <MidiBar />
             </Section>
-
-            {NATIVE && (
-              <Section label="folders">
-                <SettingRow
-                  label="recordings"
-                  description="where recorded takes are saved"
-                  value={recordingsDir ?? '…'}
-                  actions={[
-                    { label: 'open', onClick: revealRecordings, disabled: !recordingsDir },
-                    { label: 'change…', onClick: changeRecordings },
-                    ...(isCustomRecordingsDir
-                      ? [{ label: 'reset', onClick: resetRecordings }]
-                      : []),
-                  ]}
-                />
-                <SettingRow
-                  label="samples"
-                  description="sample packs: type/<name>/sample-<note>.wav"
-                  value={userSamplesDir ?? '…'}
-                  status={rescanStatus}
-                  actions={[
-                    { label: 'open', onClick: revealUserSamples, disabled: !userSamplesDir },
-                    { label: 'change…', onClick: changeUserSamples },
-                    { label: scanning ? 'scanning…' : 'rescan', onClick: runRescan, disabled: scanning || !userSamplesDir },
-                    ...(isCustomUserSamplesDir
-                      ? [{ label: 'reset', onClick: resetUserSamples }]
-                      : []),
-                  ]}
-                />
-                <SettingRow
-                  label="midi instruments"
-                  description="one .midiinstrument file each. point two machines at the same folder to share them"
-                  value={instrumentsDir ?? '…'}
-                  status={instrumentsStatus}
-                  actions={[
-                    { label: 'open', onClick: revealInstruments, disabled: !instrumentsDir },
-                    { label: 'change…', onClick: changeInstruments },
-                    ...(isCustomInstrumentsDir
-                      ? [{ label: 'reset', onClick: () => void switchInstrumentsDir(null) }]
-                      : []),
-                  ]}
-                />
-              </Section>
-            )}
           </div>
         </div>
       )}
@@ -401,23 +407,26 @@ function SettingRow({
   actions: { label: string; onClick: () => void; disabled?: boolean }[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5 p-4 border border-white/15">
-      <div className="text-[11px] uppercase tracking-widest text-white">{label}</div>
-      <div className="text-white/80 text-[11px] break-all">{value}</div>
-      <div className="text-white/55 text-[11px]">{description}</div>
-      <div className="flex flex-wrap items-center gap-2 mt-2">
-        {actions.map((a) => (
-          <button
-            key={a.label}
-            type="button"
-            onClick={a.onClick}
-            disabled={a.disabled}
-            className={actionClass(!a.disabled)}
-          >
-            {a.label}
-          </button>
-        ))}
+    <div className="flex flex-col gap-1 pb-3 border-b border-white/15 last:border-b-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div title={description} className="text-[11px] uppercase tracking-widest text-white">
+          {label}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              onClick={a.onClick}
+              disabled={a.disabled}
+              className={actionClass(!a.disabled)}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
       </div>
+      <div className="text-white/80 text-[11px] break-all">{value}</div>
       {status && <div className="text-white text-[11px] mt-1">{status}</div>}
     </div>
   );
