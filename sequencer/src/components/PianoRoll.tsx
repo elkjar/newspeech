@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { changeCheck, startDrawLoop } from './drawLoop';
 import { useSequencerStore, RATE_STRIDE, type Track } from '../state/store';
 import { scheduler } from '../audio/scheduler';
 import { sourceIsMelodic, sourceLabel } from '../instruments/library';
@@ -9,8 +10,8 @@ import { getOverlay } from '../audio/mutationOverlay';
 // Phase 1.3b: static authored piano roll of the focused channel.
 // X = steps 0..track.length, Y = pitch (authored scale-degree), bar length =
 // gate + ties, velocity → brightness. Drum/unpitched tracks collapse to a
-// single trigger lane. Playhead column lit while playing. Canvas, redrawn each
-// frame off the store (cheap; only mounted while ROLL is the active mode).
+// single trigger lane. Playhead column lit while playing. Canvas, redrawn off
+// the store when something it shows changes.
 // Deviation layer (mutationOverlay), chord-aware pitch, ratchet detail, and a
 // proper header come in later phases.
 //
@@ -44,9 +45,9 @@ export function PianoRoll() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let raf = 0;
     let cssW = 0;
     let cssH = 0;
+    let sized = 0;
 
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
@@ -57,6 +58,7 @@ export function PianoRoll() {
       canvas.style.width = `${cssW}px`;
       canvas.style.height = `${cssH}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sized++; // resizing blanks the canvas
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -284,13 +286,26 @@ export function PianoRoll() {
         ctx.fillText(label.toUpperCase(), W - 6, 6);
         ctx.textAlign = 'left';
       }
-
-      raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    // Everything draw() reads. The live notes (mutationOverlay) are only shown
+    // while playing and change with the steps, so globalStep covers them.
+    const changed = changeCheck(() => {
+      const s = useSequencerStore.getState();
+      return [
+        sized,
+        s.tracks,
+        s.focusedTrackId,
+        s.rootNote,
+        s.scale,
+        s.playing && scheduler.isPlaying(),
+        s.globalStep,
+        s.sceneStartStep,
+      ];
+    });
+    const stop = startDrawLoop(draw, changed);
 
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       ro.disconnect();
     };
   }, []);

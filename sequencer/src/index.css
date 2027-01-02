@@ -108,3 +108,17 @@ input[type='number'] {
 .crumb a:hover {
   border-bottom-color: rgba(255, 255, 255, 0.7);
 }
+
+/* A queued pattern, scene or song blinks. A background colour switching on and
+   off, not an opacity fade: a fade runs in the macOS display system on every
+   screen refresh, for as long as the change is queued. */
+@keyframes queued-pad {
+  0% { background-color: #fff; }
+  50% { background-color: rgb(255 255 255 / 0.35); }
+}
+@keyframes queued-row {
+  0% { background-color: rgb(255 255 255 / 0.2); }
+  50% { background-color: transparent; }
+}
+.queued-pad { animation: queued-pad 1s steps(1) infinite; }
+.queued-row { animation: queued-row 1s steps(1) infinite; }

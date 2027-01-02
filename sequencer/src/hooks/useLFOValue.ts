@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyLFO, getFrozenLFOOutput, isLFOFrozen, lfoNow, lfoShapeValue, type LFO } from '../audio/lfo';
+import { startDrawLoop } from '../components/drawLoop';
 
-// Drives a value at RAF rate from a base + a list of routed LFOs. Mirrors what
+// Drives a value at up to ~30 Hz from a base + a list of routed LFOs. Mirrors what
 // `modulated()` does in the audio dispatch, but in a React-rendering form so
 // UI surfaces (knobs, step grid, etc.) can show the live modulated value
 // without the store having to push every frame.
@@ -27,7 +28,7 @@ export function useLFOValue(
 
   useEffect(() => {
     if (!hasRouted) return;
-    let raf = 0;
+    let shown = NaN;
     const tick = () => {
       const list = routedRef.current;
       const b = baseRef.current;
@@ -52,11 +53,12 @@ export function useLFOValue(
           next = applyLFO(b, totalDepth, summed / totalDepth);
         }
       }
+      // A move too small to see still costs the window a redraw.
+      if (Math.abs(next - shown) < 0.003) return;
+      shown = next;
       setV(next);
-      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return startDrawLoop(tick);
   }, [hasRouted]);
 
   return hasRouted ? v : baseValue;

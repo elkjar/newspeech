@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { coverCanvases } from './drawLoop';
 
 // Shared shell for the full-screen dialogs: an opaque page over the app with
 // a title bar (title left, close right) and a body that fills the rest of the
@@ -15,6 +16,7 @@ type FullScreenDialogProps = {
 
 export function FullScreenDialog({ title, header, onClose, children }: FullScreenDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => coverCanvases(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

@@ -168,7 +168,7 @@ function SongSlotRow({
           : isActive
             ? 'border-white bg-white/10 text-white'
             : isPending
-              ? 'border-white text-white animate-pulse'
+              ? 'border-white text-white queued-row'
               : filled
                 ? 'border-white/25 text-white/90 hover:border-white'
                 : 'border-white/10 text-white/40 hover:border-white/40 hover:text-white/80',

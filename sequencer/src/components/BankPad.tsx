@@ -106,7 +106,7 @@ function PadSlot({
         />
       )}
       {isPending && (
-        <span className="absolute inset-0 bg-white pointer-events-none animate-pulse" />
+        <span className="absolute inset-0 pointer-events-none queued-pad" />
       )}
       {learn.learning && (learn.isLearnTarget || learn.bound) && (
         <span

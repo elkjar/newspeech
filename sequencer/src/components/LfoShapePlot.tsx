@@ -4,6 +4,7 @@
 // (revsaw/saw/tri/square/random) and driven by the synced rate. Illustrative:
 // the dot free-runs at the resolved Hz; the real per-voice phase resets per note.
 import { useEffect, useRef } from 'react';
+import { startDrawLoop } from './drawLoop';
 import { lfoNow } from '../audio/lfo';
 import type { LfoShape } from '../instruments/voiceEditsStore';
 
@@ -52,7 +53,6 @@ export function LfoShapePlot({ shape, rateHz, depth }: Props) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let raf = 0;
     let cssW = 0;
     let cssH = 0;
     const resize = () => {
@@ -108,11 +108,10 @@ export function LfoShapePlot({ shape, rateHz, depth }: Props) {
         ctx.arc(p * W, yAt(p), 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
-      raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    const stop = startDrawLoop(draw);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       ro.disconnect();
     };
   }, []);

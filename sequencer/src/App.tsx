@@ -53,6 +53,7 @@ import {
   installClockSync,
   installMidiThru,
   installSongPatches,
+  installKeepAwake,
   installChordRevoice,
   installGlitchDice,
 } from './engine/boot';
@@ -405,6 +406,7 @@ export function App() {
   useEffect(() => installClockSync(), []);
   useEffect(() => installMidiThru(), []);
   useEffect(() => installSongPatches(), []);
+  useEffect(() => installKeepAwake(), []);
 
 
   useEffect(() => installStreamSnapshot(), []);

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { startDrawLoop } from './drawLoop';
 import { useShallow } from 'zustand/react/shallow';
 import { useSequencerStore } from '../state/store';
 import { Knob } from './Knob';
@@ -130,7 +131,6 @@ function WaveformPlot({ lfo }: { lfo: LFO }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let raf = 0;
     let cssW = 0;
     let cssH = 0;
     const resize = () => {
@@ -189,11 +189,10 @@ function WaveformPlot({ lfo }: { lfo: LFO }) {
         ctx.arc(p * W, yAt(p), 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
-      raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    const stop = startDrawLoop(draw);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       ro.disconnect();
     };
   }, []);

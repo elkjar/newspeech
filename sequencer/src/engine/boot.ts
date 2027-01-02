@@ -483,3 +483,18 @@ export function installGlitchDice(): () => void {
   });
   return unsub;
 }
+
+// The screen stays on while playing; see keep_awake.rs.
+export function installKeepAwake(): () => void {
+  if (!isTauri()) return () => {};
+  const apply = (on: boolean) =>
+    void invoke('keep_screen_awake', { on }).catch((e) => console.warn('[keepAwake] failed:', e));
+  apply(useSequencerStore.getState().playing);
+  const off = useSequencerStore.subscribe((s, p) => {
+    if (s.playing !== p.playing) apply(s.playing);
+  });
+  return () => {
+    off();
+    apply(false);
+  };
+}
