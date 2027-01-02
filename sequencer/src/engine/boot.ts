@@ -13,6 +13,7 @@ import {
   triggerSample,
   repitchNote,
   releaseNote,
+  setMainOutput,
   setMixRouting,
   setSafetyLimiter,
   setSafetyLimiterCeiling,
@@ -255,6 +256,18 @@ export function installOutputLimiterPush(): () => void {
     ) {
       push(state.nativeMix);
     }
+  });
+}
+
+// The main output pair (audio settings). Sequence only: an export or BROADCAST
+// leaves the mix on 1-2.
+export function installMainOutputPush(): () => void {
+  const push = (first: number) =>
+    void setMainOutput(first).catch((err) => console.warn('[main output]', err));
+  push(useSequencerStore.getState().nativeMix.mainOutput);
+  return useSequencerStore.subscribe((state, prev) => {
+    const first = state.nativeMix.mainOutput;
+    if (first !== prev.nativeMix.mainOutput) push(first);
   });
 }
 

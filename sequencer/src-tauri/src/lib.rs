@@ -4,6 +4,8 @@ pub mod audio;
 mod delay;
 mod fx_handover;
 #[cfg(target_os = "macos")]
+mod channel_names;
+#[cfg(target_os = "macos")]
 mod keep_awake;
 pub mod midi;
 pub mod projectfs;
@@ -404,6 +406,7 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_set_reverb_params,
       audio::audio_set_delay_params,
       audio::audio_set_mix_routing,
+      audio::audio_set_main_output,
       audio::audio_set_saturation_params,
       audio::audio_set_tape_params,
       audio::audio_set_glitch_params,
@@ -449,6 +452,8 @@ pub fn shared_builder() -> tauri::Builder<tauri::Wry> {
       audio::audio_fx_handover,
       #[cfg(target_os = "macos")]
       keep_awake::keep_screen_awake,
+      #[cfg(target_os = "macos")]
+      channel_names::audio_output_channel_names,
       audio::audio_set_lfos,
       render::render_song,
       toggle_stream_window,

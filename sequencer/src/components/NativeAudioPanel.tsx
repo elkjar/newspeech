@@ -8,6 +8,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   listOutputDevices,
+  outputChannelNames,
   applyOutputDeviceConfig,
   setTestTone,
   readPersistedNativeAudioSettings,
@@ -18,6 +19,7 @@ import {
 } from '../audio/nativeEngine';
 import { useSequencerStore, type TrackOutput } from '../state/store';
 import { switchClass } from './FullScreenDialog';
+import { channelLabel, pairLabel } from './channelLabel';
 
 const COMMON_BUFFER_SIZES = [64, 128, 256, 512, 1024];
 
@@ -81,6 +83,21 @@ export function NativeAudioPanel({
   }, []);
 
   const current = devices.find((d) => d.name === selectedDevice);
+
+  const [channelNames, setChannelNames] = useState<string[]>([]);
+  const currentName = current?.name;
+  const currentMax = current?.maxOutputChannels ?? 0;
+  useEffect(() => {
+    setChannelNames([]);
+    if (!currentName) return;
+    let stale = false;
+    void outputChannelNames(currentName, currentMax)
+      .then((names) => !stale && setChannelNames(names))
+      .catch((err) => console.warn('[channel names]', err));
+    return () => {
+      stale = true;
+    };
+  }, [currentName, currentMax]);
 
   // If audio_status didn't fill in a running rate (engine not open at
   // mount), backfill from the selected device's native default once
@@ -282,7 +299,7 @@ export function NativeAudioPanel({
                       ? 'min-w-[36px] px-2 py-1 text-[11px] uppercase tracking-widest border border-white text-white bg-white/10'
                       : 'min-w-[36px] px-2 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
                 }
-                title={`play a sine on channel ${i + 1}, to check the routing`}
+                title={`play a sine on channel ${channelLabel(channelNames, i)}, to check the routing`}
               >
                 {i + 1}
               </button>
@@ -293,7 +310,13 @@ export function NativeAudioPanel({
       {deviceExtra}
     </div>
     <div className={columnClass}>
-      <MixRoutingSection nativeChannels={activeChannels} isOpen={isOpen} />
+      <MixRoutingSection
+        nativeChannels={activeChannels}
+        maxChannels={Math.max(activeChannels, current?.maxOutputChannels ?? 0)}
+        onNeedChannels={onChannels}
+        names={channelNames}
+        isOpen={isOpen}
+      />
       {routingExtra}
     </div>
     </>
@@ -309,16 +332,22 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-// Mix routing — multi-out + FX bus output + FX bypass. Multi-out OFF
-// is the default headphone-monitor mode where everything (per-track
-// outputs + FX bus) folds to channels 1-2. Multi-out ON honors per-
+// Mix routing — main output + multi-out + FX bus output + FX bypass.
+// Multi-out OFF is the default mode where everything (per-track outputs +
+// FX bus) folds to one pair, the main output. Multi-out ON honors per-
 // track output assignments and routes the FX wet bus to a dedicated
 // channel pair (or mono channel) for stem capture / FOH split.
 function MixRoutingSection({
   nativeChannels,
+  maxChannels,
+  onNeedChannels,
+  names,
   isOpen,
 }: {
   nativeChannels: number;
+  maxChannels: number;
+  onNeedChannels: (n: number) => void;
+  names: string[];
   isOpen: boolean;
 }) {
   const mix = useSequencerStore((s) => s.nativeMix);
@@ -330,7 +359,7 @@ function MixRoutingSection({
         <button
           type="button"
           onClick={() => setNativeMix({ multiOut: !mix.multiOut })}
-          title="off: everything goes to 1-2. on: each track's own output (row settings) and the fx output below"
+          title="off: everything goes to the main output. on: each track's own output (row settings) and the fx output below"
           className={switchClass(mix.multiOut)}
         >
           {mix.multiOut ? '●' : '○'} multi-out
@@ -369,6 +398,32 @@ function MixRoutingSection({
         <span className="text-[10px] text-white/40">ceiling, dBFS</span>
       </div>
       <div className="flex flex-col gap-1 mt-2">
+        <span className="text-[10px] uppercase tracking-widest text-white/55">main output</span>
+        <select
+          value={String(mix.mainOutput)}
+          onChange={(e) => {
+            const first = parseInt(e.target.value, 10);
+            if (!Number.isFinite(first)) return;
+            setNativeMix({ mainOutput: first });
+            // The device may be open with fewer channels than it has.
+            if (first + 2 > nativeChannels) onNeedChannels(first + 2);
+          }}
+          disabled={!isOpen || mix.multiOut}
+          className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px] disabled:text-white/30"
+          title={
+            mix.multiOut
+              ? 'multi-out is ON — each track has its own output (row settings).'
+              : 'which pair of the interface the finished mix plays on.'
+          }
+        >
+          {mainOutputOptions(names, maxChannels, nativeChannels, mix.mainOutput).map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1 mt-2">
         <span className="text-[10px] uppercase tracking-widest text-white/55">fx output</span>
         <select
           value={`${mix.fxOutput.stereo ? 's' : 'm'}${mix.fxOutput.firstChannel}`}
@@ -383,11 +438,11 @@ function MixRoutingSection({
           className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
-              ? 'multi-out is OFF — FX bus folds to 1-2 regardless of this setting.'
+              ? 'multi-out is OFF — FX bus folds to the main output regardless of this setting.'
               : 'where the reverb wet bus lands when multi-out is ON.'
           }
         >
-          {outputOptions(nativeChannels, mix.fxOutput).map((opt) => (
+          {outputOptions(names, nativeChannels, mix.fxOutput).map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -408,11 +463,11 @@ function MixRoutingSection({
           className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
-              ? 'multi-out is OFF — the metronome folds to 1-2 regardless of this setting.'
+              ? 'multi-out is OFF — the metronome folds to the main output regardless of this setting.'
               : 'which channel the metronome click lands on when multi-out is ON — pick a dedicated cue channel to keep it out of the main mix.'
           }
         >
-          {monoOutputOptions(nativeChannels, mix.metronomeOutput.firstChannel).map((opt) => (
+          {monoOutputOptions(names, nativeChannels, mix.metronomeOutput.firstChannel).map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -427,15 +482,16 @@ function MixRoutingSection({
 // channels after, with the saved value pinned at the top if it falls
 // outside the active device's channel count.
 function outputOptions(
+  names: string[],
   channels: number,
   current: TrackOutput,
 ): Array<{ value: string; label: string }> {
   const opts: Array<{ value: string; label: string }> = [];
   for (let i = 0; i + 1 < channels; i += 2) {
-    opts.push({ value: `s${i}`, label: `${i + 1}-${i + 2}` });
+    opts.push({ value: `s${i}`, label: pairLabel(names, i) });
   }
   for (let i = 0; i < channels; i++) {
-    opts.push({ value: `m${i}`, label: `${i + 1}` });
+    opts.push({ value: `m${i}`, label: channelLabel(names, i) });
   }
   const currentValue = `${current.stereo ? 's' : 'm'}${current.firstChannel}`;
   if (!opts.some((o) => o.value === currentValue)) {
@@ -449,16 +505,37 @@ function outputOptions(
   return opts;
 }
 
+// Pairs for the main output, up to what the device has. A saved pair it can't
+// play right now stays listed, and says where the mix is playing instead.
+function mainOutputOptions(
+  names: string[],
+  maxChannels: number,
+  openChannels: number,
+  current: number,
+): Array<{ value: string; label: string }> {
+  const firsts = [0];
+  for (let i = 2; i + 1 < maxChannels; i += 2) firsts.push(i);
+  if (!firsts.includes(current)) firsts.unshift(current);
+  return firsts.map((i) => ({
+    value: String(i),
+    label:
+      i === current && i > 0 && i + 2 > openChannels
+        ? `${i + 1}-${i + 2} · not open, playing on 1-2`
+        : pairLabel(names, i),
+  }));
+}
+
 // Mono-only channel list for the metronome cue (always a single channel, so no
 // stereo pairs). Value is the bare channel index. Pins the saved channel at the
 // top if it falls outside the active device's channel count.
 function monoOutputOptions(
+  names: string[],
   channels: number,
   current: number,
 ): Array<{ value: string; label: string }> {
   const opts: Array<{ value: string; label: string }> = [];
   for (let i = 0; i < channels; i++) {
-    opts.push({ value: String(i), label: `${i + 1}` });
+    opts.push({ value: String(i), label: channelLabel(names, i) });
   }
   if (!opts.some((o) => o.value === String(current))) {
     opts.unshift({ value: String(current), label: `${current + 1}` });

@@ -49,6 +49,7 @@ import {
   installNativeAudio,
   installMixRoutingPush,
   installOutputLimiterPush,
+  installMainOutputPush,
   installBpmSync,
   installClockSync,
   installMidiThru,
@@ -417,6 +418,7 @@ export function App() {
 
   useEffect(() => installMixRoutingPush(), []);
   useEffect(() => installOutputLimiterPush(), []);
+  useEffect(() => installMainOutputPush(), []);
 
   useEffect(() => {
     if (!bootDone) return;

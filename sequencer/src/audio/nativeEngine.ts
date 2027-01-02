@@ -399,6 +399,11 @@ export async function getAudioStatus(): Promise<NativeAudioStatus> {
   return { channels: raw.channels, sampleRate: raw.sample_rate };
 }
 
+// The interface's own names for its output channels; empty where it has none.
+export async function outputChannelNames(deviceName: string, channels: number): Promise<string[]> {
+  return invoke<string[]>('audio_output_channel_names', { deviceName, channels });
+}
+
 // channel === null stops the tone.
 export async function setTestTone(channel: number | null, frequencyHz = 440): Promise<void> {
   await invoke<void>('audio_test_tone', {
@@ -1118,6 +1123,11 @@ export async function setMixRouting(opts: {
     fxOutStereo: opts.fxOutStereo,
     fxBypass: opts.fxBypass,
   });
+}
+
+// The pair the finished mix leaves on, as its first channel (0 = 1-2).
+export async function setMainOutput(first: number): Promise<void> {
+  await invoke<void>('audio_set_main_output', { first });
 }
 
 // Cutoff mapping — tight log range from 50 Hz (very dark) to 18 kHz

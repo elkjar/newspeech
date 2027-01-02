@@ -243,6 +243,9 @@ export const DEFAULT_TRACK_OUTPUT: TrackOutput = { firstChannel: 0, stereo: true
 //                   so the drive remains audible.
 export interface NativeMix {
   multiOut: boolean;
+  // First channel of the pair the finished mix plays on when multiOut is OFF
+  // (0 = 1-2). A device without that pair plays on 1-2.
+  mainOutput: number;
   fxOutput: TrackOutput;
   fxBypass: boolean;
   // Where the metronome click lands when multiOut is ON (folds to 1-2 when
@@ -257,6 +260,7 @@ export interface NativeMix {
 
 export const DEFAULT_NATIVE_MIX: NativeMix = {
   multiOut: false,
+  mainOutput: 0,
   fxOutput: { firstChannel: 0, stereo: true },
   fxBypass: false,
   metronomeOutput: { firstChannel: 0, stereo: false },
@@ -287,6 +291,7 @@ function readPersistedNativeMix(): NativeMix {
     };
     return {
       multiOut: typeof v.multiOut === 'boolean' ? v.multiOut : DEFAULT_NATIVE_MIX.multiOut,
+      mainOutput: sanitizeOut({ firstChannel: v.mainOutput }, { firstChannel: 0, stereo: true }).firstChannel,
       fxOutput: sanitizeOut(v.fxOutput, DEFAULT_NATIVE_MIX.fxOutput),
       fxBypass: typeof v.fxBypass === 'boolean' ? v.fxBypass : DEFAULT_NATIVE_MIX.fxBypass,
       metronomeOutput: sanitizeOut(v.metronomeOutput, DEFAULT_NATIVE_MIX.metronomeOutput),

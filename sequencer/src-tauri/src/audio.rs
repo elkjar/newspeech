@@ -45,6 +45,39 @@ static AUDIO_OUTPUT_LEVEL: AtomicU32 = AtomicU32::new(0);
 // bits, so a plain integer max works.
 static AUDIO_METER: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
+// Main output: the pair the finished mix leaves on, as its first channel
+// (0 = 1-2). Everything in the engine builds the mix on channels 0+1; this
+// swaps that pair with the chosen one as the last step of the block, after the
+// recorder, limiter and meters. Off in multi-out, where tracks pick their own.
+// A pair the device doesn't have falls back to 1-2 rather than to silence.
+static MAIN_OUT_FIRST: AtomicU32 = AtomicU32::new(0);
+
+fn main_out_first(multi_out: bool, n_ch: usize) -> usize {
+  let first = MAIN_OUT_FIRST.load(Ordering::Relaxed) as usize;
+  if multi_out || first < 2 || first.saturating_add(2) > n_ch { 0 } else { first }
+}
+
+// Where a channel sits on the other side of the swap (its own inverse).
+fn main_out_swap(ch: usize, first: usize) -> usize {
+  if ch < 2 {
+    ch + first
+  } else if ch >= first && ch < first + 2 {
+    ch - first
+  } else {
+    ch
+  }
+}
+
+fn route_main_out(buf: &mut [f32], n_ch: usize, first: usize) {
+  if first == 0 {
+    return;
+  }
+  for frame in buf.chunks_exact_mut(n_ch) {
+    frame.swap(0, first);
+    frame.swap(1, first + 1);
+  }
+}
+
 fn meter_note(buf: &[f32], n_ch: usize) {
   let mut side = [0f32; 2];
   for frame in buf.chunks_exact(n_ch.max(1)) {
@@ -9219,7 +9252,10 @@ fn build_stream(
           }
         }
 
-        // 2) Test tone (additive).
+        // 2) Test tone (additive). Written where the main-output swap will
+        // bring it out on the channel asked for.
+        let main_out =
+          main_out_first(cb_state.multi_out.load(Ordering::Acquire), n_ch);
         if cb_state.test_tone_enabled.load(Ordering::Acquire) {
           let target_ch = cb_state.test_tone_channel.load(Ordering::Relaxed);
           if target_ch < n_ch {
@@ -9232,7 +9268,7 @@ fn build_stream(
             let dphase = std::f32::consts::TAU * freq / sr_f32;
             for frame in 0..frames {
               let s = phase.sin() * 0.2;
-              buf[frame * n_ch + target_ch] += s;
+              buf[frame * n_ch + main_out_swap(target_ch, main_out)] += s;
               phase += dphase;
               if phase > std::f32::consts::TAU {
                 phase -= std::f32::consts::TAU;
@@ -11373,6 +11409,8 @@ fn build_stream(
           SCOPE_HEAD.store(head, Ordering::Release);
         }
 
+        route_main_out(buf, n_ch, main_out);
+
         // Advance the engine clock LAST so ENGINE_FRAMES == this block's
         // start frame for the entire callback body above. Current stream
         // only — a zombie callback must never advance the timebase.
@@ -12002,6 +12040,12 @@ pub fn audio_set_mix_routing(
   fx_bypass: bool,
 ) -> Result<(), String> {
   engine().set_mix_routing(multi_out, fx_out_first, fx_out_stereo, fx_bypass);
+  Ok(())
+}
+
+#[tauri::command]
+pub fn audio_set_main_output(first: u32) -> Result<(), String> {
+  MAIN_OUT_FIRST.store(first, Ordering::Release);
   Ok(())
 }
 
@@ -13315,5 +13359,37 @@ mod master_comp_golden {
     assert_eq!(got.len(), want.len());
     let diffs = got.iter().zip(&want).filter(|(a, b)| a != b).count();
     assert_eq!(diffs, 0, "{diffs} samples differ from the pre-extraction master");
+  }
+}
+
+#[cfg(test)]
+mod main_out_tests {
+  use super::*;
+
+  #[test]
+  fn mix_leaves_on_the_chosen_pair_only() {
+    let mut buf: Vec<f32> = (0..3).flat_map(|f| [f as f32 + 0.1, f as f32 + 0.2, 0.0, 0.0, 0.0, 0.0]).collect();
+    route_main_out(&mut buf, 6, 4);
+    for (f, fr) in buf.chunks(6).enumerate() {
+      assert_eq!(fr, [0.0, 0.0, 0.0, 0.0, f as f32 + 0.1, f as f32 + 0.2]);
+    }
+    // A test tone comes out on the channel asked for, wherever the mix goes.
+    for ch in 0..6 {
+      let mut b = vec![0.0f32; 6];
+      b[main_out_swap(ch, 4)] = 1.0;
+      route_main_out(&mut b, 6, 4);
+      assert_eq!(b.iter().position(|&v| v == 1.0), Some(ch));
+    }
+  }
+
+  #[test]
+  fn falls_back_to_1_2() {
+    MAIN_OUT_FIRST.store(4, Ordering::Relaxed);
+    assert_eq!(main_out_first(false, 6), 4);
+    assert_eq!(main_out_first(false, 5), 0);
+    assert_eq!(main_out_first(false, 2), 0);
+    assert_eq!(main_out_first(false, 1), 0);
+    assert_eq!(main_out_first(true, 6), 0);
+    MAIN_OUT_FIRST.store(0, Ordering::Relaxed);
   }
 }
