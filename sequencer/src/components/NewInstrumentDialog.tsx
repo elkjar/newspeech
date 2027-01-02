@@ -54,6 +54,7 @@ export function NewInstrumentDialog({
   const [bankLSB, setBankLSB] = useState('');
   const [program, setProgram] = useState('');
   const [fixedNote, setFixedNote] = useState('');
+  const [filterOnSynth, setFilterOnSynth] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +67,7 @@ export function NewInstrumentDialog({
       setBankLSB(editing.bankLSB === null ? '' : String(editing.bankLSB));
       setProgram(editing.program === null ? '' : String(editing.program));
       setFixedNote(editing.fixedNote === null ? '' : String(editing.fixedNote));
+      setFilterOnSynth(editing.filterOnSynth ?? false);
     } else {
       // defaultRole flows from the row the user opened it from so it lands
       // sensibly without an extra click.
@@ -77,6 +79,7 @@ export function NewInstrumentDialog({
       setBankLSB('');
       setProgram('');
       setFixedNote('');
+      setFilterOnSynth(false);
     }
   }, [open, defaultRole, editing]);
 
@@ -116,6 +119,7 @@ export function NewInstrumentDialog({
         bankMSB: parseOptInt(bankMSB),
         bankLSB: parseOptInt(bankLSB),
         fixedNote: role === 'drum' ? parseOptInt(fixedNote) : null,
+        filterOnSynth: filterOnSynth || undefined,
       };
       updateInstrument(editing.id, patch);
       onCreated({ ...editing, ...patch } as Instrument);
@@ -132,6 +136,7 @@ export function NewInstrumentDialog({
       bankMSB: parseOptInt(bankMSB),
       bankLSB: parseOptInt(bankLSB),
       fixedNote: role === 'drum' ? parseOptInt(fixedNote) : null,
+      filterOnSynth: filterOnSynth || undefined,
     };
     addInstrument(inst);
     onCreated(inst);
@@ -201,6 +206,8 @@ export function NewInstrumentDialog({
           ) : (
             <div />
           )}
+
+          <FilterField value={filterOnSynth} onChange={setFilterOnSynth} />
         </div>
 
         <div className="flex items-center justify-between mt-5">
@@ -420,6 +427,39 @@ function RoleField({
             {r}
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function FilterField({
+  value,
+  onChange,
+}: {
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="col-span-2 flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-widest text-white/55">filter</span>
+      <div className="flex items-center gap-1.5">
+        {[false, true].map((onSynth) => (
+          <button
+            key={String(onSynth)}
+            type="button"
+            onClick={() => onChange(onSynth)}
+            className={
+              value === onSynth
+                ? 'px-2 py-1 text-[11px] uppercase tracking-widest border bg-white text-ink border-white'
+                : 'px-2 py-1 text-[11px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
+            }
+          >
+            {onSynth ? 'synth' : 'sequence'}
+          </button>
+        ))}
+        <span className="ml-2 text-white/40 text-[11px]">
+          {value ? 'set on the synth, nothing sent' : 'sends cc 74 cutoff, cc 71 resonance'}
+        </span>
       </div>
     </div>
   );

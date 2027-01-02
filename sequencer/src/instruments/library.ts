@@ -26,6 +26,8 @@ export interface Instrument {
   bankMSB: number | null;
   bankLSB: number | null;
   fixedNote: number | null;
+  // The filter is set on the synth: Sequence sends no cutoff or resonance.
+  filterOnSynth?: boolean;
   mutationProfile?: MutationProfile;
 }
 
