@@ -5,18 +5,23 @@ import { coverCanvases } from './drawLoop';
 // Shared shell for the full-screen dialogs: an opaque page over the app with
 // a title bar (title left, close right) and a body that fills the rest of the
 // window. Esc closes. The body doesn't scroll; each dialog's columns do.
+// `inset` makes it a panel over the middle of the app instead. Its side gaps
+// are wider than the track-name column, so a picker opened from there has
+// nothing of its own under the cursor.
 
 type FullScreenDialogProps = {
   title: string;
   // Extra title-bar content between the title and the close button.
   header?: ReactNode;
   onClose: () => void;
+  inset?: boolean;
   children: ReactNode;
 };
 
-export function FullScreenDialog({ title, header, onClose, children }: FullScreenDialogProps) {
+export function FullScreenDialog({ title, header, onClose, inset = false, children }: FullScreenDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => coverCanvases(), []);
+  // The app stays visible around an inset panel, so its graphs keep drawing.
+  useEffect(() => (inset ? undefined : coverCanvases()), [inset]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -34,13 +39,19 @@ export function FullScreenDialog({ title, header, onClose, children }: FullScree
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  return createPortal(
+  const page = (
     <div
       ref={ref}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex flex-col bg-[#050505] text-white/90 text-xs uppercase tracking-widest"
+      onClick={(e) => e.stopPropagation()}
+      className={[
+        'flex flex-col bg-[#050505] text-white/90 text-xs uppercase tracking-widest',
+        inset
+          ? 'w-[min(960px,calc(100vw-400px))] h-[min(680px,calc(100vh-160px))] border border-white/25'
+          : 'fixed inset-0 z-50',
+      ].join(' ')}
     >
       <div className="shrink-0 flex items-center gap-8 px-8 h-[64px] border-b border-white/15">
         <div className="shrink-0 text-white text-sm">{title}</div>
@@ -55,7 +66,24 @@ export function FullScreenDialog({ title, header, onClose, children }: FullScree
         </button>
       </div>
       <div className="flex-1 min-h-0">{children}</div>
-    </div>,
+    </div>
+  );
+  return createPortal(
+    inset ? (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+        onClick={(e) => {
+          // The second click of a double-click on the button that opened it
+          // lands here; it shouldn't close it again.
+          e.stopPropagation();
+          if (e.detail < 2) onClose();
+        }}
+      >
+        {page}
+      </div>
+    ) : (
+      page
+    ),
     document.body,
   );
 }

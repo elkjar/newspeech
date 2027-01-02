@@ -1,5 +1,5 @@
-// VoicePickerDialog — full-screen voice/instrument picker for a track row.
-// Full screen, every group in view: a column per category for melodic tracks,
+// VoicePickerDialog — voice/instrument picker for a track row.
+// A panel over the middle of the app, every group in view: a column per category for melodic tracks,
 // kits flowing down and across for drum tracks. A click assigns.
 //
 // Source kinds it produces (forwarded to setTrackSource via onPick):
@@ -361,6 +361,7 @@ export function VoicePickerDialog({
     <FullScreenDialog
       title={section === 'drum' ? 'pick drum source' : 'choose instrument'}
       onClose={onCancel}
+      inset
       header={
         <div className="flex items-center gap-3">
           <input
