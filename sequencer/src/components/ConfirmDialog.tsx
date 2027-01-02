@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 
 // Centered modal confirmation dialog matching the visualizer-panel aesthetic.
 // Renders into document.body via portal to escape any ancestor opacity /
-// transform / filter that would otherwise break `position: fixed` or
-// `backdrop-filter`. Use this for any destructive action that needs a
-// "are you sure?" gate; one canonical look across the app.
+// transform / filter that would otherwise break `position: fixed`. Use this for
+// any destructive action that needs a "are you sure?" gate (never window.confirm:
+// in the app it returns a promise, so `if (confirm(…))` always runs).
 //
 // Caller controls visibility via conditional render (`{open && <ConfirmDialog ... />}`)
 // so mount/unmount drives the escape-key listener lifecycle.
@@ -40,11 +40,16 @@ export function ConfirmDialog({
   const stacked = !!(secondaryLabel && onSecondary);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The page under this one listens on window too, and would take the same
+      // key as its own once this box is gone. preventDefault as well: macOS
+      // hands an unhandled key back to the app as a second keydown.
       if (e.key === 'Escape') {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onCancel();
       } else if (e.key === 'Enter') {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onConfirm();
       }
     };
@@ -54,7 +59,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
       onClick={onCancel}
       role="dialog"
       aria-modal="true"

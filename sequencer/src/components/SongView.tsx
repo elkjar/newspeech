@@ -12,10 +12,9 @@ import {
   FullScreenDialog,
   DialogColumns,
   DialogSection,
-  DialogNote,
   DialogKeys,
   actionClass,
-  toggleClass,
+  switchClass,
 } from './FullScreenDialog';
 
 // Song mode — an authored linear arrangement that overrides the autonomous
@@ -587,7 +586,7 @@ function SongDialog({ onClose }: { onClose: () => void }) {
                   type="button"
                   onClick={() => setActive(!active)}
                   title="engage song mode — the arrangement drives advancement"
-                  className={toggleClass(active)}
+                  className={switchClass(active)}
                 >
                   {active ? '●' : '○'} song mode
                 </button>
@@ -595,7 +594,7 @@ function SongDialog({ onClose }: { onClose: () => void }) {
                   type="button"
                   onClick={() => setLoop(!loop)}
                   title="loop back to the first row after the last"
-                  className={toggleClass(loop)}
+                  className={switchClass(loop)}
                 >
                   {loop ? '●' : '○'} loop the song
                 </button>
@@ -604,7 +603,7 @@ function SongDialog({ onClose }: { onClose: () => void }) {
                     type="button"
                     onClick={() => setRange(null)}
                     title="clear — play the whole song from row 1"
-                    className={toggleClass(true)}
+                    className={switchClass(true)}
                   >
                     ● {rangeLabel}
                   </button>
@@ -617,15 +616,15 @@ function SongDialog({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => void runExport()}
                 disabled={!canExport}
-                title={playing ? 'stop the transport to export' : 'export the whole song'}
+                title={
+                  playing
+                    ? 'stop the transport to export'
+                    : 'writes a mix, a stem per track and midi without playing the song. each export is a new performance; ghost plays if it is on'
+                }
                 className={actionClass(canExport)}
               >
                 {exporting ? `exporting ${exportPct}%` : 'export song'}
               </button>
-              <DialogNote>
-                writes a mix, a stem per track and midi without playing the song.
-                each export is a new performance; ghost plays if it is on.
-              </DialogNote>
             </DialogSection>
 
             <DialogSection label="rows">

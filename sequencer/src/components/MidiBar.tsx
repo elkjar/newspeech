@@ -5,6 +5,8 @@ import { useMIDIOutputs } from '../hooks/useMIDIOutputs';
 import { useMIDIInputs } from '../hooks/useMIDIInputs';
 import { midiOutStatus } from '../audio/midiOut';
 import { IconButton, DownloadIcon, ImportIcon } from './Transport';
+import { ConfirmDialog } from './ConfirmDialog';
+import { switchClass } from './FullScreenDialog';
 import {
   getConnectedCount,
   getConnectedInputPorts,
@@ -53,17 +55,6 @@ function downloadFile(filename: string, content: string): void {
 // Pin every interactive control in the row to the same explicit height
 // so nothing drifts.
 const ROW_HEIGHT = 'h-[28px]';
-
-// On/off switch, the same box as the dropdowns beside it.
-function switchClass(on: boolean): string {
-  return [
-    'inline-flex items-center gap-1.5 px-2 border text-[11px] uppercase tracking-widest whitespace-nowrap select-none transition-colors focus:outline-none',
-    ROW_HEIGHT,
-    on
-      ? 'border-white text-white bg-white/10'
-      : 'border-white/15 text-white/60 hover:text-white hover:border-white',
-  ].join(' ');
-}
 
 function ExportButton() {
   const exportActiveMap = useMidiMapStore((s) => s.exportActiveMap);
@@ -184,13 +175,14 @@ function DeleteUserMapButton() {
   const activeId = useMidiMapStore((s) => s.activeMidiMapId);
   const midiMaps = useMidiMapStore((s) => s.midiMaps);
   const deleteUserMap = useMidiMapStore((s) => s.deleteUserMap);
+  const [confirming, setConfirming] = useState(false);
   const active = activeId ? midiMaps[activeId] : null;
   const canDelete = !!active && active.source === 'user';
   return (
+    <>
     <button
       onClick={() => {
-        if (!canDelete || !activeId || !active) return;
-        if (confirm(`delete mapping "${active.name}"?`)) deleteUserMap(activeId);
+        if (canDelete) setConfirming(true);
       }}
       disabled={!canDelete}
       title={canDelete ? 'delete this mapping' : 'no mapping selected'}
@@ -204,6 +196,19 @@ function DeleteUserMapButton() {
     >
       ×
     </button>
+    {confirming && active && activeId && (
+      <ConfirmDialog
+        title="delete mapping"
+        body={`delete "${active.name}"? this can't be undone.`}
+        confirmLabel="delete"
+        onConfirm={() => {
+          setConfirming(false);
+          deleteUserMap(activeId);
+        }}
+        onCancel={() => setConfirming(false)}
+      />
+    )}
+    </>
   );
 }
 

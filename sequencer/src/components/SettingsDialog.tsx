@@ -20,7 +20,7 @@ import { MidiBar } from './MidiBar';
 import { InstrumentLibraryPane } from './InstrumentLibraryPane';
 import { SampleLibraryPane } from './SampleLibraryPane';
 import { NativeAudioPanel } from './NativeAudioPanel';
-import { FullScreenDialog, actionClass } from './FullScreenDialog';
+import { FullScreenDialog, actionClass, switchClass } from './FullScreenDialog';
 import { runUpdateCheck } from '../updater';
 import { useSequencerStore } from '../state/store';
 import pkg from '../../package.json';
@@ -246,13 +246,9 @@ export function SettingsDialog({
         aria-pressed={liveMasterOff}
         title="turns the master section off for every song, for bus processing outboard. songs keep their own master settings"
         onClick={() => setLiveMasterOff(!liveMasterOff)}
-        className={`self-start px-3 py-1 text-[10px] uppercase tracking-widest border transition-colors ${
-          liveMasterOff
-            ? 'border-white text-white bg-white/10'
-            : 'border-white/15 text-white/60 hover:text-white hover:border-white'
-        }`}
+        className={`self-start ${switchClass(liveMasterOff)}`}
       >
-        bypass master processing {liveMasterOff ? '● on' : '○ off'}
+        {liveMasterOff ? '●' : '○'} bypass master processing
       </button>
     </Section>
   );

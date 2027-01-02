@@ -145,11 +145,16 @@ export function NewInstrumentDialog({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // The page under this one listens on window too, and would take the same
+      // key as its own once this box is gone. preventDefault as well: macOS
+      // hands an unhandled key back to the app as a second keydown.
       if (e.key === 'Escape') {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onCancel();
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         handleSave();
       }
     };
@@ -163,7 +168,7 @@ export function NewInstrumentDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[6px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
       onClick={onCancel}
       role="dialog"
       aria-modal="true"

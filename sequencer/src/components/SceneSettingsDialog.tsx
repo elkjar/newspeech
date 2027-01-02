@@ -17,7 +17,6 @@ import {
   FullScreenDialog,
   DialogColumns,
   DialogSection,
-  DialogNote,
   actionClass,
 } from './FullScreenDialog';
 
@@ -237,7 +236,6 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                   </button>
                 ))}
               </div>
-              <DialogNote>{SHAPE_NOTE[sceneGraph.shape]}</DialogNote>
             </div>
 
             <div className="flex-1 min-h-[230px] max-h-[420px] flex flex-col">
@@ -248,6 +246,11 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                   return (
                     <label
                       key={slot}
+                      title={
+                        filled
+                          ? 'auto: scene length divided by the number of filled banks, ±15%. a number holds this bank for exactly that many bars when ghost picks it'
+                          : undefined
+                      }
                       className={[
                         'min-h-0 min-w-0 p-3 border flex flex-col justify-between transition-colors',
                         filled
@@ -285,10 +288,6 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                   );
                 })}
               </div>
-              <DialogNote>
-                auto = scene length divided by the number of filled banks, ±15%. a
-                number holds that bank for exactly that many bars when ghost picks it.
-              </DialogNote>
             </div>
           </div>
         }
@@ -301,6 +300,7 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                   min={1}
                   max={1024}
                   value={sceneGraph.phaseLength}
+                  title="how long the shape takes, and when the next scene starts"
                   onChange={(e) => {
                     const n = Number(e.target.value);
                     if (Number.isFinite(n)) setSceneGraphPhaseLength(n);
@@ -318,9 +318,6 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                   sum banks
                 </button>
               </div>
-              <DialogNote>
-                how long the shape takes, and when the next scene starts.
-              </DialogNote>
             </DialogSection>
 
             <DialogSection label="bank order">
@@ -328,6 +325,7 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                 <button
                   type="button"
                   onClick={() => setSceneGraphBankOrderMode('entropy')}
+                  title="banks are picked by the shape curve, entropy and slot"
                   className={modeClass(sceneGraph.bankOrderMode === 'entropy')}
                 >
                   entropy
@@ -335,16 +333,12 @@ export function SceneSettingsDialog({ open, onClose }: SceneSettingsDialogProps)
                 <button
                   type="button"
                   onClick={() => setSceneGraphBankOrderMode('sequence')}
+                  title="banks play in slot order and wrap at the end"
                   className={modeClass(sceneGraph.bankOrderMode === 'sequence')}
                 >
                   sequence
                 </button>
               </div>
-              <DialogNote>
-                {sceneGraph.bankOrderMode === 'sequence'
-                  ? 'banks play in slot order and wrap at the end.'
-                  : 'banks are picked by the shape curve, entropy and slot.'}
-              </DialogNote>
             </DialogSection>
 
             <DialogSection label="scene file">

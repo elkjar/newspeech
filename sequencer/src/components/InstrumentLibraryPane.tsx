@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Instrument, InstrumentRole } from '../instruments/library';
 import { useUserInstrumentsStore } from '../instruments/userInstrumentsStore';
 import { NewInstrumentDialog } from './NewInstrumentDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 
 // Tauri's WebView won't surface a picker for a hidden <input type="file">, so
 // import goes through the native open() dialog + read_text_file there (same as
@@ -40,6 +41,7 @@ export function InstrumentLibraryPane() {
   );
 
   const [editing, setEditing] = useState<Instrument | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Instrument | null>(null);
   const [creatingRole, setCreatingRole] = useState<InstrumentRole | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
@@ -59,12 +61,6 @@ export function InstrumentLibraryPane() {
   useEffect(() => {
     setSearch('');
   }, []);
-
-  const handleDelete = (inst: Instrument) => {
-    if (window.confirm(`delete "${inst.label}"?`)) {
-      removeInstrument(inst.id);
-    }
-  };
 
   const handleExportOne = (inst: Instrument) => {
     const out = exportInstrument(inst.id);
@@ -139,7 +135,7 @@ export function InstrumentLibraryPane() {
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-2 mb-4 normal-case tracking-normal">
+      <div className="flex items-center gap-2 mb-6 normal-case tracking-normal">
         <button
           type="button"
           onClick={() => setCreatingRole('lead')}
@@ -168,6 +164,15 @@ export function InstrumentLibraryPane() {
         >
           import
         </button>
+        {hasAny && (
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="search…"
+            className="w-[320px] bg-transparent border border-white/15 px-3 h-[28px] text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
+          />
+        )}
         <span className="ml-3 text-white/55 text-[11px] normal-case tracking-normal">
           {searchActive
             ? `${totalVisible} / ${total}`
@@ -185,24 +190,14 @@ export function InstrumentLibraryPane() {
         />
       </div>
 
-      {hasAny && (
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="search…"
-          className="w-full max-w-[420px] mb-5 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
-        />
-      )}
-
       <div className="normal-case tracking-normal columns-[400px] gap-x-12">
         {!hasAny && (
-          <div className="text-white/40 text-[12px] py-6 text-center">
+          <div className="text-white/40 text-[12px]">
             no saved instruments yet — click "+ new" or import a file
           </div>
         )}
         {hasAny && totalVisible === 0 && (
-          <div className="text-white/40 text-[12px] py-6 text-center">no matches</div>
+          <div className="text-white/40 text-[12px]">no matches</div>
         )}
         {ROLE_ORDER.map((role) => {
           const items = grouped[role];
@@ -230,13 +225,26 @@ export function InstrumentLibraryPane() {
                     inst={inst}
                     onEdit={() => setEditing(inst)}
                     onExport={() => handleExportOne(inst)}
-                    onDelete={() => handleDelete(inst)}
+                    onDelete={() => setConfirmDelete(inst)}
                   />
                 ))}
             </div>
           );
         })}
       </div>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title="delete midi instrument"
+          body={`delete "${confirmDelete.label}"? its file goes from the instruments folder too, for every machine that shares it.`}
+          confirmLabel="delete"
+          onConfirm={() => {
+            removeInstrument(confirmDelete.id);
+            setConfirmDelete(null);
+          }}
+          onCancel={() => setConfirmDelete(null)}
+        />
+      )}
 
       <NewInstrumentDialog
         open={editing !== null || creatingRole !== null}

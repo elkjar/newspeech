@@ -32,7 +32,7 @@ export function FullScreenDialog({ title, header, onClose, inset = false, childr
       // preventDefault keeps Esc from also taking a full-screen macOS window
       // out of full screen.
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       onClose();
     };
     window.addEventListener('keydown', onKey, true);
@@ -111,12 +111,6 @@ export function DialogSection({ label, children }: { label: string; children: Re
   );
 }
 
-export function DialogNote({ children }: { children: ReactNode }) {
-  return (
-    <div className="text-white/55 text-[11px] normal-case tracking-normal mt-2">{children}</div>
-  );
-}
-
 // Gesture → what it does, for surfaces driven by modifier clicks and drags.
 export function DialogKeys({ keys }: { keys: [string, string][] }) {
   return (
@@ -140,7 +134,12 @@ export function actionClass(enabled = true): string {
   ].join(' ');
 }
 
-// On/off modifier: text only, filled or empty circle.
-export function toggleClass(on: boolean): string {
-  return `text-[11px] uppercase tracking-widest transition-colors hover:text-white ${on ? 'text-white' : 'text-white/55'}`;
+// On/off switch (○ / ●): a bordered button, bright while on.
+export function switchClass(on: boolean): string {
+  return [
+    'inline-flex items-center gap-1.5 px-2 h-[28px] border text-[11px] uppercase tracking-widest whitespace-nowrap select-none transition-colors focus:outline-none',
+    on
+      ? 'border-white text-white bg-white/10'
+      : 'border-white/15 text-white/60 hover:text-white hover:border-white',
+  ].join(' ');
 }

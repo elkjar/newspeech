@@ -20,10 +20,9 @@ import {
   FullScreenDialog,
   DialogColumns,
   DialogSection,
-  DialogNote,
   DialogKeys,
   actionClass,
-  toggleClass,
+  switchClass,
 } from './FullScreenDialog';
 
 // Performance dialog — full-screen authoring + live-trigger surface for the
@@ -524,7 +523,10 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
           </DialogSection>
 
           <DialogSection label="between songs">
-            <label className="flex items-center gap-3 text-[11px]">
+            <label
+              className="flex items-center gap-3 text-[11px]"
+              title="bars to let voices ring out before the queued song starts. 0: swap on the next bar"
+            >
               <input
                 type="number"
                 min={0}
@@ -538,22 +540,14 @@ export function PerformanceDialog({ open, onClose }: PerformanceDialogProps) {
               />
               tail-out bars
             </label>
-            <DialogNote>
-              bars to let voices ring out before the queued song starts.
-              0 = swap on the next bar.
-            </DialogNote>
             <button
               type="button"
               onClick={() => setPerformanceAutoAdvance(!performance.autoAdvance)}
-              className={`mt-6 ${toggleClass(performance.autoAdvance === true)}`}
-              title="when a song in song mode reaches its end, go on to the next song in the set"
+              className={`mt-3 ${switchClass(performance.autoAdvance === true)}`}
+              title="no song loops: each one in song mode plays once, then the next starts after the tail-out. the set ends after the last song"
             >
               {performance.autoAdvance ? '●' : '○'} walk the set
             </button>
-            <DialogNote>
-              no song loops: each one in song mode plays once, then the next
-              starts after the tail-out. the set ends after the last song.
-            </DialogNote>
           </DialogSection>
 
           <DialogSection label="song slots">

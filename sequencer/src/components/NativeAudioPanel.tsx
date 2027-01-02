@@ -17,6 +17,7 @@ import {
   type NativeDeviceInfo,
 } from '../audio/nativeEngine';
 import { useSequencerStore, type TrackOutput } from '../state/store';
+import { switchClass } from './FullScreenDialog';
 
 const COMMON_BUFFER_SIZES = [64, 128, 256, 512, 1024];
 
@@ -195,7 +196,7 @@ export function NativeAudioPanel({
       <select
         value={selectedDevice}
         onChange={(e) => onPickDevice(e.target.value)}
-        className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
+        className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px]"
       >
         {devices.length === 0 && <option value="">— no devices —</option>}
         {devices.map((d) => (
@@ -224,7 +225,7 @@ export function NativeAudioPanel({
           <select
             value={sampleRate}
             onChange={(e) => onSampleRate(parseInt(e.target.value, 10))}
-            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
+            className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px]"
           >
             {(current?.supportedSampleRates ?? [44100, 48000, 96000]).map((sr) => (
               <option key={sr} value={sr}>
@@ -237,7 +238,7 @@ export function NativeAudioPanel({
           <select
             value={bufferSize}
             onChange={(e) => onBufferSize(parseInt(e.target.value, 10))}
-            className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px]"
+            className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px]"
           >
             <option value={0}>default</option>
             {COMMON_BUFFER_SIZES.map((b) => (
@@ -330,45 +331,27 @@ function MixRoutingSection({
           type="button"
           onClick={() => setNativeMix({ multiOut: !mix.multiOut })}
           title="off: everything goes to 1-2. on: each track's own output (row settings) and the fx output below"
-          className={
-            mix.multiOut
-              ? 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white text-white bg-white/10'
-              : 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
-          }
+          className={switchClass(mix.multiOut)}
         >
-          multi-out {mix.multiOut ? '● on' : '○ off'}
+          {mix.multiOut ? '●' : '○'} multi-out
         </button>
         <button
           type="button"
           onClick={() => setNativeMix({ fxBypass: !mix.fxBypass })}
-          // Pedal-style bypass: default state is dim/dark (FX bus on),
-          // engaging the toggle brightens it to indicate the bypass is
-          // active (FX bus off). The label changes to explicitly read
-          // BYPASSED so it doesn't visually conflict with multi-out's
-          // bright=on semantics — both buttons are bright but the
-          // labels make their meanings unambiguous.
-          className={
-            mix.fxBypass
-              ? 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white text-white bg-white/10'
-              : 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
-          }
+          className={switchClass(mix.fxBypass)}
           title="bypass the FX chain (pre-master drive + reverb). When bypassed, voices' wet contributions drop to zero, the saturator is skipped, and dry passes through at full level."
         >
-          {mix.fxBypass ? '● fx bypassed' : '○ fx'}
+          {mix.fxBypass ? '●' : '○'} bypass fx
         </button>
       </div>
       <div className="flex items-center gap-3 mt-2">
         <button
           type="button"
           onClick={() => setNativeMix({ limiter: !mix.limiter })}
-          className={
-            mix.limiter
-              ? 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white text-white bg-white/10'
-              : 'px-3 py-1 text-[10px] uppercase tracking-widest border border-white/15 text-white/60 hover:text-white hover:border-white transition-colors'
-          }
+          className={switchClass(mix.limiter)}
           title="a brick-wall limiter on every output pair, the last thing before the interface. nothing goes out above the ceiling. adds about 2 ms."
         >
-          output limiter {mix.limiter ? '● on' : '○ off'}
+          {mix.limiter ? '●' : '○'} output limiter
         </button>
         <input
           type="number"
@@ -380,7 +363,7 @@ function MixRoutingSection({
             const n = Number(e.target.value);
             if (Number.isFinite(n)) setNativeMix({ limiterCeilingDb: Math.max(-30, Math.min(0, n)) });
           }}
-          className="w-16 bg-transparent border border-white/15 px-2 py-1 text-[11px] text-white tabular-nums focus:outline-none focus:border-white"
+          className="w-16 bg-transparent border border-white/15 px-2 h-[28px] text-[11px] text-white tabular-nums focus:outline-none focus:border-white"
           title="ceiling in dBFS: the loudest level any output can reach"
         />
         <span className="text-[10px] text-white/40">ceiling, dBFS</span>
@@ -397,7 +380,7 @@ function MixRoutingSection({
             setNativeMix({ fxOutput: { firstChannel, stereo } });
           }}
           disabled={!isOpen || !mix.multiOut}
-          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px] disabled:text-white/30"
+          className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
               ? 'multi-out is OFF — FX bus folds to 1-2 regardless of this setting.'
@@ -422,7 +405,7 @@ function MixRoutingSection({
             setNativeMix({ metronomeOutput: { firstChannel, stereo: false } });
           }}
           disabled={!isOpen || !mix.multiOut}
-          className="w-full bg-transparent border border-white/15 text-white/90 text-[12px] px-2 h-[28px] disabled:text-white/30"
+          className="select-chevron w-full bg-transparent border border-white/15 text-white/90 text-[12px] pl-2 h-[28px] disabled:text-white/30"
           title={
             !mix.multiOut
               ? 'multi-out is OFF — the metronome folds to 1-2 regardless of this setting.'

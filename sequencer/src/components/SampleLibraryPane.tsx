@@ -147,7 +147,7 @@ export function SampleLibraryPane() {
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-2 mb-4 normal-case tracking-normal">
+      <div className="flex items-center gap-2 mb-6 normal-case tracking-normal">
         <button
           type="button"
           onClick={handleRescan}
@@ -176,6 +176,15 @@ export function SampleLibraryPane() {
             open user folder
           </button>
         )}
+        {totalKits > 0 && (
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="search…"
+            className="w-[320px] bg-transparent border border-white/15 px-3 h-[28px] text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
+          />
+        )}
         <span className="ml-3 text-white/55 text-[11px] normal-case tracking-normal">
           {searchActive
             ? `${visibleKits} / ${totalKits}`
@@ -187,24 +196,14 @@ export function SampleLibraryPane() {
         <div className="text-white/50 text-[11px] -mt-3 mb-3">{scanStatus}</div>
       )}
 
-      {totalKits > 0 && (
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="search…"
-          className="w-full max-w-[420px] mb-5 bg-transparent border border-white/15 px-3 py-1.5 text-[12px] normal-case tracking-normal text-white focus:outline-none focus:border-white"
-        />
-      )}
-
       <div className="normal-case tracking-normal columns-[400px] gap-x-12">
         {totalKits === 0 && (
-          <div className="text-white/40 text-[12px] py-6 text-center">
+          <div className="text-white/40 text-[12px]">
             no sample kits loaded — drop folders into the user samples dir and rescan
           </div>
         )}
         {totalKits > 0 && visibleKits === 0 && (
-          <div className="text-white/40 text-[12px] py-6 text-center">no matches</div>
+          <div className="text-white/40 text-[12px]">no matches</div>
         )}
         {filteredGroups.map((group) => {
           const isCollapsed = !searchActive && collapsed[group.key];
